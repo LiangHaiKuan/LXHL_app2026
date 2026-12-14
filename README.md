@@ -28,9 +28,20 @@
 | `lib/ble/ble_link.dart` | 统一连接：连上 → 发现服务 → 建读写通道 | 基本不用改 |
 | `lib/ble/ble_permissions.dart` | 蓝牙/定位权限申请 | 基本不用改 |
 | `lib/scan_input/` | 扫码输入黑箱（相机、黑白名单、配置持久化） | 扫码规则要动时才看 |
-| `lib/ui/series_select_page.dart` | 一楼：选系列 | 换个长相时 |
+| `lib/ui/series_select_page.dart` | 一楼：选系列 + 右上角「⋮」（调试日志 / 版本日志） | 换个长相时 |
 | `lib/ui/series_workbench_page.dart` | 房间：① ② ③ 三层壳子 | 加公共容器时 |
 | `lib/ui/series_panel_registry.dart` | **★ 装修入口（各系列业务）** | 每次开发业务都改这里 |
+| `lib/core/env.dart` | 编译期常量（包名/显示名/版本/端口，云端 `--dart-define` 注入） | 基本不用改 |
+| `lib/debug/log_bus.dart` | **日志总线**：收 print / 框架异常，环形缓冲 3000 行 | 基本不用改 |
+| `lib/debug/log_server.dart` | **日志通道**：手机当 TCP 服务端 + UDP 广播 | 端口/协议要动时才看 |
+| `lib/debug/log_page.dart` | 手机上看日志（级别筛选、关键字过滤、复制） | 想换显示样式时 |
+| `lib/debug/crash_store.dart` | 崩溃落盘 + 上次现场回放 | 基本不用改 |
+| `lib/debug/heartbeat.dart` | 心跳（**默认关**，调试页可手动开） | 基本不用改 |
+| `lib/debug/click_tracer.dart` | 每次点击打一行（调试页开关） | 基本不用改 |
+| `lib/debug/locator.dart` | 长按 3 秒复制 / 5 秒输出控件定位 | 基本不用改 |
+| `lib/pages/debug_page.dart` | 调试页：通道通不通 + 各种开关 | 加调试开关时 |
+| `lib/pages/changelog_page.dart` | 版本日志页（读 `assets/changelog.md`） | 不用改，改 md 就行 |
+| `tools/` | 电脑端 Python 脚本（收日志、装 APK、装 adb） | 换电脑时改 `tools/config.json` |
 
 ---
 
@@ -130,8 +141,49 @@ session.link.statusText     // 已连接 / 未连接 …
 | 步骤 | 说明 |
 |---|---|
 | `flutter create` | 现场生成 android 工程（仓库不带 android/） |
-| `ci/inject_android.py` | 注入固定签名 + R8 + ABI 过滤（arm/arm64，去掉 x86）+ **蓝牙权限** |
-| `flutter build apk --release` | release 通用包，体积 ≈ 50MB |
+| `ci/inject_android.py` | 注入固定签名 + R8 + ABI 过滤（arm/arm64，去掉 x86）+ **蓝牙权限 + INTERNET 权限** |
+| `flutter build apk --release` | release 通用包，体积 ≈ 50MB，`--dart-define` 注入版本/分支/构建号 |
 
 产物：Actions → 最新绿勾 → Artifacts → `device-base-release-apk`。
-本机想装手机看日志，用仓库里的 `1-查看日志.bat` / `2-安装APK.bat`。
+
+---
+
+## 六、调试日志（TCP/UDP，不要数据线）
+
+**一句话原理**：手机当服务端，电脑连进来。日志走 TCP（有序不丢），
+UDP 只负责广播「我在 192.168.x.x:端口」，让电脑不用输 IP 也能找到手机。
+
+```
+手机 App ──── UDP 47821 广播「我在这」────▶ 电脑 tools\看日志.py
+   │                                              │
+   └──────── TCP 47820 推日志（先补 3000 行历史）◀─┘
+```
+
+**用法（三步）**
+
+1. 手机和电脑连**同一个 WiFi**（不用数据线、不用 adb）。
+2. 手机上打开 App。
+3. 电脑上双击 `tools\看日志.py`（没关联 .py 就命令行 `python tools\看日志.py`）。
+
+日志同时在屏幕上滚 + 存进 `tools/logs/latest.log`，AI 直接读这个文件。
+
+**手机上也能看**：App 右上角 `⋮ → 调试日志 → 打开日志`，可筛级别、搜关键字。
+
+| 常见不通 | 检查 |
+|---|---|
+| 一直等广播 | 同一 WiFi？路由器开了「AP 隔离」？Windows 防火墙拦了 Python？ |
+| 广播被拦 | `python tools\看日志.py --scan` 扫网段；或 `--ip 192.168.1.23` 直连 |
+| 看不到日志 | release 包里通道要开：编译必须带 `--dart-define=LOG_IN_RELEASE=true`（workflow 已带） |
+
+**脚本全是 Python**（bat 在中文 Windows 下代码页对不上，满屏乱码）：
+
+| 脚本 | 干什么 |
+|---|---|
+| `tools\看日志.py` | 收手机日志（日常用这个） |
+| `tools\安装APK.py` | 装 APK，也可以把 apk 拖到它上面 |
+| `tools\装adb.py` | 一键装 adb（用不到日志通道的人才需要） |
+| `tools\查看系统日志.py` | adb logcat，看系统蓝牙栈那几层（兜底） |
+
+第一次用可以把 `tools\config.example.json` 复制成 `tools\config.json`，
+在里面写死 adb 路径 / 仓库名；不建也能跑（会自动找默认位置）。
+

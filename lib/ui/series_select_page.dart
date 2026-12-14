@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../pages/changelog_page.dart';
+import '../pages/debug_page.dart';
 import '../series/series_profile.dart';
 import '../series/series_registry.dart';
 import 'series_workbench_page.dart';
@@ -28,6 +30,14 @@ class SeriesSelectPage extends StatelessWidget {
     final cs = theme.colorScheme;
 
     return Scaffold(
+      // 右上角「⋮」：调试日志 / 版本日志。
+      // 调试入口一律收进这里，不占业务界面，也不干扰现场操作。
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        actions: const [_MoreMenu()],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 28, 18, 24),
@@ -159,6 +169,57 @@ class _SeriesCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 右上角「⋮」菜单：调试日志 / 版本日志。
+///
+/// 只放这两个入口，别的什么都不放 —— 基座要保持干净。
+class _MoreMenu extends StatelessWidget {
+  const _MoreMenu();
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: '更多',
+      icon: const Icon(Icons.more_vert),
+      onSelected: (String value) {
+        final Widget page = value == 'debug'
+            ? const DebugPage()
+            : const ChangelogPage();
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => page),
+        );
+      },
+      itemBuilder: (BuildContext context) => const <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'debug',
+          child: _MenuRow(icon: Icons.terminal, text: '调试日志'),
+        ),
+        PopupMenuItem<String>(
+          value: 'changelog',
+          child: _MenuRow(icon: Icons.history, text: '版本日志'),
+        ),
+      ],
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Icon(icon, size: 20),
+        const SizedBox(width: 12),
+        Text(text),
+      ],
     );
   }
 }

@@ -35,7 +35,7 @@ jobs:
         run: flutter create --platforms=android --org com.lhk --project-name hello_demo .
 
       - name: 设置 APP 显示名
-        run: sed -i 's/android:label="hello_demo"/android:label="设备基座"/' android/app/src/main/AndroidManifest.xml
+        run: sed -i 's/android:label="hello_demo"/android:label="设备工具基座"/' android/app/src/main/AndroidManifest.xml
 
       - name: 提升 compileSdk 至 36（新插件要求）
         run: |
@@ -43,7 +43,7 @@ jobs:
           sed -i 's/flutter.compileSdkVersion/36/g' android/app/build.gradle.kts || true
 
       # 固定发布签名 + R8 收缩 + ABI 过滤（只留 arm / arm64，模拟器架构不要）
-      - name: 注入发布签名 / R8 收缩 / ABI 过滤 / 蓝牙权限
+      - name: 注入发布签名 / R8 收缩 / ABI 过滤 / 蓝牙+网络权限
         run: python3 ci/inject_android.py --abis armeabi-v7a,arm64-v8a
 
       - name: 清掉 flutter create 生成的模板测试
@@ -55,8 +55,19 @@ jobs:
       - name: 静态检查（仅参考）
         run: flutter analyze --no-fatal-infos || true
 
+      # 注入「这次编译出来的到底是哪一版」：手机上点调试页就能看到，
+      # 排查「装了新包但行为没变」这类问题一眼定位。
       - name: 编译 Release 通用 APK（arm + arm64，不含模拟器架构）
-        run: flutter build apk --release --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/symbols
+        run: |
+          flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
+            --obfuscate --split-debug-info=build/symbols \
+            --dart-define=APP_ID=hello_demo \
+            --dart-define=APP_NAME=设备工具基座 \
+            --dart-define=APP_VERSION=1.0.0 \
+            --dart-define=BRANCH=${GITHUB_REF_NAME} \
+            --dart-define=BUILD_TAG=${GITHUB_RUN_NUMBER} \
+            --dart-define=LOG_IN_RELEASE=true
 
 
       # 混淆后崩溃堆栈需要符号表还原：flutter symbolize -i <stack> -d <symbols>

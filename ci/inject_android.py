@@ -54,6 +54,13 @@ BLE_MANIFEST_BLOCK = """
         android:maxSdkVersion="30" />
     <uses-feature android:name="android.hardware.bluetooth_le"
         android:required="true" />
+
+    <!-- ===== 调试日志通道（手机当服务端，TCP 收日志 / UDP 广播）=====
+         INTERNET 是 socket 的硬门槛：release 包里模板不会自动加，
+         少了它日志通道一定起不来。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 """
 
 
@@ -192,10 +199,10 @@ def inject_manifest_ble():
 def verify_manifest():
     body = open(MANIFEST, encoding="utf-8").read()
     for token in ("BLUETOOTH_SCAN", "BLUETOOTH_CONNECT",
-                  "android.hardware.bluetooth_le"):
+                  "android.hardware.bluetooth_le", "INTERNET"):
         if token not in body:
             fail("manifest 校验失败，缺少：%s" % token)
-    print("manifest 校验通过：蓝牙权限齐了")
+    print("manifest 校验通过：蓝牙 + INTERNET 权限齐了")
 
 
 def verify(kts, args):
