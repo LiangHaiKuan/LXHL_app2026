@@ -29,3 +29,6 @@ Thumbs.db
 /tools/config.json
 /tools/logs/
 __pycache__/
+
+# 本机密钥 / GitHub 操作说明（禁止同步，永不入库）
+禁止同步-*

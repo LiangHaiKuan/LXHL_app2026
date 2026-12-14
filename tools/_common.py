@@ -23,6 +23,7 @@ ROOT = os.path.dirname(HERE)
 LOGS = os.path.join(HERE, "logs")
 IDENTITY = os.path.join(ROOT, "app_identity.json")
 PUBSPEC = os.path.join(ROOT, "pubspec.yaml")
+WORKFLOW = os.path.join(ROOT, ".github", "workflows", "build-apk.yml")
 CONFIG = os.path.join(HERE, "config.json")
 
 ADB_URL = "https://dl.google.com/android/repository/platform-tools-latest-windows.zip"
@@ -94,19 +95,75 @@ def hr() -> None:
 
 # ────────────────────────────── 项目信息 ──────────────────────────────
 
-def load_identity() -> dict:
-    """读 app_identity.json；没有就返回一份默认值。"""
-    if not os.path.isfile(IDENTITY):
-        return {
-            "name": "调试基座",
-            "package": "lhk_base",
-            "org": "com.lhk",
-        }
+def _repo_name() -> str:
+    """pubspec.yaml 的 name（各分支不同：hello_demo / bletool / sn_burn …）。"""
     try:
-        with io.open(IDENTITY, encoding="utf-8") as f:
-            return json.load(f)
+        for line in io.open(PUBSPEC, encoding="utf-8"):
+            if line.startswith("name:"):
+                return line.split(":", 1)[1].strip().strip("\"'")
     except Exception:
-        return {"name": "调试基座", "package": "lhk_base", "org": "com.lhk"}
+        pass
+    return "app"
+
+
+def _repo_org() -> str:
+    """CI 里 flutter create --org 的取值（各分支 workflow 都写着）。"""
+    try:
+        text = io.open(WORKFLOW, encoding="utf-8").read()
+        m = re.search(r"--org\s+([\w.]+)", text)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    return "com.lhk"
+
+
+def _repo_label() -> str:
+    """手机桌面显示名，依次找：仓库里真有的 android 工程 → ci 里的 manifest → workflow 的 sed。"""
+    for rel in (os.path.join("android", "app", "src", "main", "AndroidManifest.xml"),
+                os.path.join("ci", "AndroidManifest.xml")):
+        path = os.path.join(ROOT, rel)
+        if not os.path.isfile(path):
+            continue
+        try:
+            m = re.search(r'android:label="([^"]+)"', io.open(path, encoding="utf-8").read())
+            if m:
+                return m.group(1).strip()
+        except Exception:
+            pass
+    try:
+        found = re.findall(r'android:label="([^"]*)"',
+                           io.open(WORKFLOW, encoding="utf-8").read())
+        if found:
+            return found[-1].strip()
+    except Exception:
+        pass
+    return ""
+
+
+def load_identity() -> dict:
+    """App 身份：app_identity.json 优先，没有就从仓库自身推出来。
+
+    为什么不再写死「调试基座」
+    --------------------------
+    tools/ 是**全仓库通用**的，会同步到每一条分支。写死一个名字，
+    换到别的分支就报错应用名，排查「装的到底是哪个 App」时反而误导。
+    现在按 分支自己的 pubspec / manifest / workflow 推，放哪都对。
+    """
+    if os.path.isfile(IDENTITY):
+        try:
+            with io.open(IDENTITY, encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("name"):
+                return data
+        except Exception:
+            pass
+    name = _repo_name()
+    return {
+        "name": _repo_label() or name,
+        "package": name,
+        "org": _repo_org(),
+    }
 
 
 def read_version() -> tuple[str, str]:
@@ -127,8 +184,31 @@ def read_version() -> tuple[str, str]:
 
 
 def app_label() -> str:
-    """桌面显示名，找不到就用默认。"""
-    return (load_identity().get("name") or "调试基座").strip()
+    """桌面显示名，找不到就用 pubspec name。"""
+    return (load_identity().get("name") or _repo_name()).strip()
+
+
+def app_package() -> str:
+    """applicationId（装包、强杀、看内存都要用它）。
+
+    仓库里带 android 工程（如批量OTA）就直接读 gradle；
+    其余分支的 android/ 是 CI 现场生成的、不在仓库里，只能用 org + pubspec name 拼
+    （各分支 workflow 正是 `flutter create --org com.lhk --project-name <name>`，
+    拼出来就是真实的 applicationId）。
+    """
+    for rel in ("android/app/build.gradle.kts", "android/app/build.gradle"):
+        path = os.path.join(ROOT, rel)
+        if not os.path.isfile(path):
+            continue
+        try:
+            m = re.search(r'applicationId\s*=?\s*"([\w.]+)"',
+                          io.open(path, encoding="utf-8").read())
+            if m:
+                return m.group(1)
+        except Exception:
+            pass
+    ident = load_identity()
+    return "%s.%s" % (ident.get("org", "com.lhk"), ident.get("package", _repo_name()))
 
 
 # ────────────────────────────── adb ──────────────────────────────

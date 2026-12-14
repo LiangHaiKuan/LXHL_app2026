@@ -31,8 +31,7 @@ import _common as C  # noqa: E402
 
 
 def _pkg() -> str:
-    ident = C.load_identity()
-    return "%s.%s" % (ident.get("org", "com.lhk"), ident.get("package", "lhk_base"))
+    return C.app_package()
 
 
 def stream(adb: str, dev: str, cmd: list[str], keep: "re.Pattern[str] | None") -> None:
