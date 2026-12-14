@@ -38,6 +38,16 @@ jobs:
       - name: 设置 APP 显示名
         run: sed -i 's/android:label="sn_burn"/android:label="SN烧录"/' android/app/src/main/AndroidManifest.xml
 
+      # 调试基座：手机当 TCP 服务端 + UDP 广播，release 包必须有网络权限
+      - name: 调试基座网络权限
+        run: |
+          set -e
+          M=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$M"; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n\n    <application|' "$M"
+          fi
+          grep -n 'INTERNET' "$M"
+
       # 应用图标：ci/icon/ 里 5 个尺寸覆盖模板图标（SN / 烧录 两行两字）
       - name: 覆盖应用图标
         run: |

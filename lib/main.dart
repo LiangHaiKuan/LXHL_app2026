@@ -1,9 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'burn/burn_history.dart';
+import 'debug/debug_base.dart';
 import 'scan_input/scan_input.dart';
 import 'ui/series_select_page.dart';
+
+/// 调试基座参数（跟 pubspec 保持一致）。
+///
+/// `lib/debug/` 是独立模块，不认识本项目的任何东西 —— 名字、版本、分支
+/// 全靠这里传进去。换项目时把 `lib/debug/` 整个文件夹拷走，只改下面几个常量。
+const String kAppId = 'sn_burn';
+const String kAppName = 'SN烧录';
+const String kAppVersion = '1.4.0';
 
 /// ═══════════════════════════════════════════════════════════════════
 /// SN 烧录（蓝牙 SM 码烧录）。
@@ -17,34 +28,65 @@ import 'ui/series_select_page.dart';
 /// 两个可用系列**完全独立**：配置、表格、记录、协议各存各的。
 /// ═══════════════════════════════════════════════════════════════════
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
+  runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
 
-  // Release 包某个控件崩了，默认是一片灰屏 —— 现场完全没法查。
-  // 换成「浅红底 + 出错原因」，截图发过来就能定位是哪一行出的问题。
-  ErrorWidget.builder = (FlutterErrorDetails details) {
-    return Container(
-      color: const Color(0xFFFFEBEE),
-      padding: const EdgeInsets.all(14),
-      alignment: Alignment.topLeft,
-      child: SingleChildScrollView(
-        child: Text(
-          '界面出错了（把这段截图发给开发）：\n\n${details.exceptionAsString()}',
-          style: const TextStyle(
-            color: Color(0xFFB71C1C),
-            fontSize: 12,
-            height: 1.45,
+      await DebugBase.start(
+        appId: kAppId,
+        appName: kAppName,
+        appVersion: kAppVersion,
+        branch: const String.fromEnvironment('BRANCH',
+            defaultValue: '蓝牙sm码烧录'),
+        buildTag: const String.fromEnvironment('BUILD_TAG', defaultValue: '0'),
+        modeName: kReleaseMode ? 'release' : 'debug',
+        // 日志通道默认开；要给客户出「安静包」时加 --dart-define=LOG_IN_RELEASE=false
+        enabled: kDebugMode ||
+            const bool.fromEnvironment('LOG_IN_RELEASE', defaultValue: true),
+        installClickTracer: true,
+        installLocator: true,
+        // 心跳每秒一条太吵，默认关
+        // startHeartbeat: true,
+      );
+
+      L.i('BOOT', '启动 $kAppName v$kAppVersion');
+      if (DebugBase.running) {
+        L.i('NET', '日志通道就绪：${DebugBase.address}（电脑跑 tools/logview.py 就能看到）');
+      } else {
+        L.w('BOOT', '日志通道未开启');
+      }
+
+      // Release 包某个控件崩了，默认是一片灰屏 —— 现场完全没法查。
+      // 换成「浅红底 + 出错原因」，截图发过来就能定位是哪一行出的问题。
+      ErrorWidget.builder = (FlutterErrorDetails details) {
+        return Container(
+          color: const Color(0xFFFFEBEE),
+          padding: const EdgeInsets.all(14),
+          alignment: Alignment.topLeft,
+          child: SingleChildScrollView(
+            child: Text(
+              '界面出错了（把这段截图发给开发）：\n\n${details.exceptionAsString()}',
+              style: const TextStyle(
+                color: Color(0xFFB71C1C),
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
           ),
-        ),
-      ),
-    );
-  };
+        );
+      };
 
-  // 先把落盘的配置读起来，进页面不用等
-  ScanInput.config.load();
-  ScanInput.codeLists.load();
-  BurnHistory.instance.loadIfNeeded();
+      // 先把落盘的配置读起来，进页面不用等
+      ScanInput.config.load();
+      ScanInput.codeLists.load();
+      BurnHistory.instance.loadIfNeeded();
 
-  runApp(const SnBurnApp());
+      runApp(const SnBurnApp());
+    },
+    (Object error, StackTrace stack) {
+      L.e('zone', '未捕获异常：$error\n$stack');
+    },
+  );
 }
 
 class SnBurnApp extends StatelessWidget {
