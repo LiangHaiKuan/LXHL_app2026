@@ -1,10 +1,54 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'debug/debug_base.dart';
 import 'pages/scan_page.dart';
 
+/// 调试基座参数（跟 pubspec 保持一致）。
+///
+/// `lib/debug/` 是独立模块，不认识本项目的任何东西 —— 名字、版本、分支
+/// 全靠这里传进去。换项目时把 `lib/debug/` 整个文件夹拷走，只改下面几个常量。
+const String kAppId = 'bletool';
+const String kAppName = 'BLE调试助手';
+const String kAppVersion = '1.9.0';
+
 void main() {
-  runApp(const BleToolApp());
+  runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+
+      await DebugBase.start(
+        appId: kAppId,
+        appName: kAppName,
+        appVersion: kAppVersion,
+        branch: const String.fromEnvironment('BRANCH', defaultValue: 'Ble调试助手'),
+        buildTag: const String.fromEnvironment('BUILD_TAG', defaultValue: '0'),
+        modeName: kReleaseMode ? 'release' : 'debug',
+        // 日志通道默认开；要给客户出「安静包」时加 --dart-define=LOG_IN_RELEASE=false
+        enabled: kDebugMode ||
+            const bool.fromEnvironment('LOG_IN_RELEASE', defaultValue: true),
+        installClickTracer: true,
+        installLocator: true,
+        // 心跳每秒一条太吵，默认关
+        // startHeartbeat: true,
+      );
+
+      L.i('BOOT', '启动 $kAppName v$kAppVersion');
+      if (DebugBase.running) {
+        L.i('NET', '日志通道就绪：${DebugBase.address}（电脑跑 tools/logview.py 就能看到）');
+      } else {
+        L.w('BOOT', '日志通道未开启');
+      }
+
+      runApp(const BleToolApp());
+    },
+    (Object error, StackTrace stack) {
+      L.e('zone', '未捕获异常：$error\n$stack');
+    },
+  );
 }
 
 class BleToolApp extends StatelessWidget {

@@ -41,3 +41,5 @@ __pycache__/
 # tools 里的公共模块是正式代码，不受上面的 _* 规则影响
 !/tools/_common.py
 !/tools/_console.py
+# 日志接口是正式代码（__init__.py 也被 _* 规则误伤过）
+!/lhklog/__init__.py
