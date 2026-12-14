@@ -29,3 +29,11 @@ node_modules/
 
 # 固定发布签名（云端 release 签名用，必须进仓库）
 !ci/ble-release.jks
+
+# 电脑端工具：本地配置（各人环境不同）与收下来的日志
+/tools/config.json
+/tools/logs/
+__pycache__/
+
+# 本机密钥 / GitHub 操作说明（禁止同步，永不入库）
+禁止同步-*
