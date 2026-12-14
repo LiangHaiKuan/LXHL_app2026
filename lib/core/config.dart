@@ -8,6 +8,49 @@ class AppConfig {
   static const defaultProtocol = 'self4g';
 }
 
+/// 底噪检测参数。
+///
+/// 现场反馈：有的机器麦克风能录到声、1kHz 指标也够，但**安静时有明显底噪**
+/// （样品 `ZEEKR20260101800895…end.ogg` 实测静音段 RMS ≈ −35.6 dBFS）。
+/// 这种机器不是"哑"，是"脏"，原来只看 1kHz 能量占比会放过去，所以加这一层。
+///
+/// 单位统一 dBFS（16bit 满量程 = 0 dBFS，负得越多越安静）。
+/// 任何一个门限填 **0** 即表示「不判这一项」。
+class NoiseCheckConfig {
+  const NoiseCheckConfig({
+    this.enabled = true,
+    this.floorDbfs = -48,
+    this.minSnrDb = 20,
+    this.peakMarginDb = 12,
+    this.skipMs = 1000,
+  });
+
+  /// 总开关，默认 **开**（配置页可关）。
+  final bool enabled;
+
+  /// 静音段底噪电平门限：实测 ≥ 这个值判「底噪过大」。
+  ///
+  /// 参考样本（安静房间里这台机器）：−35.6 dBFS，非常明显。
+  /// 默认 −48，留了 12 dB 余量，好机（一般 ≤ −55）不会被误杀。
+  final double floorDbfs;
+
+  /// 底噪相对测试音的**最低信噪比**（dB）。
+  ///
+  /// 电平门限会受麦克风增益影响（增益高，底噪和测试音一起变大）。
+  /// 信噪比只跟「设备自己有多吵」有关，两种门限互相补位。
+  final double minSnrDb;
+
+  /// 静音段里最强窄带分量比底噪高多少 dB 就判「有频率点/窄带干扰」。
+  ///
+  /// 参考样本没有单一频点（最强 4.4 kHz 也只有 −51.5 dBFS，低于底噪），
+  /// 所以它是靠电平抓出来的；这一项专门兜「啸叫/自激/工频」这类单频问题。
+  final double peakMarginDb;
+
+  /// 开头忽略多少毫秒：刚开录常有碰触/AGC 建立的低频「咚」一声，
+  /// 不排除会把底噪算高。
+  final int skipMs;
+}
+
 class TestConfig {
   /// 4G 信号强度阈值，单位是设备自己上报的档位（0~31，31 最强）。
   ///
@@ -25,13 +68,35 @@ class TestConfig {
   /// 留一点余量更稳。具体多少最合适还没定论，先给 1 秒，现场可调。
   int preRecordDelaySeconds;
 
+  /// 底噪检测开关，默认 **开**。
+  ///
+  /// 关掉就退回老逻辑：只看 1kHz 能量占比，不管静音段有多吵。
+  bool noiseCheck;
+
+  /// 静音段底噪门限（dBFS）。实测 ≥ 这个值判「底噪过大」。
+  /// 参考坏样本约 −35.6 dBFS，好机一般 ≤ −55；默认 −48。
+  double noiseFloorDbfs;
+
+  /// 底噪相对 1kHz 测试音的最低信噪比（dB）。默认 30。
+  double noiseMinSnrDb;
+
   TestConfig({
     this.rssiThreshold = 23,
     this.playDurationMs = 2000,
     this.waitSeconds = 10,
     this.audioThreshold = 0.15,
     this.preRecordDelaySeconds = 1,
+    this.noiseCheck = true,
+    this.noiseFloorDbfs = -48,
+    this.noiseMinSnrDb = 20,
   });
+
+  /// 交给 `AudioService.analyzeFile(noise: ...)` 的参数。
+  NoiseCheckConfig get noise => NoiseCheckConfig(
+        enabled: noiseCheck,
+        floorDbfs: noiseFloorDbfs,
+        minSnrDb: noiseMinSnrDb,
+      );
 
   Map<String, dynamic> toJson() => {
         'rssiThreshold': rssiThreshold,
@@ -39,6 +104,9 @@ class TestConfig {
         'waitSeconds': waitSeconds,
         'audioThreshold': audioThreshold,
         'preRecordDelaySeconds': preRecordDelaySeconds,
+        'noiseCheck': noiseCheck,
+        'noiseFloorDbfs': noiseFloorDbfs,
+        'noiseMinSnrDb': noiseMinSnrDb,
       };
 
   factory TestConfig.fromJson(Map<String, dynamic> json) => TestConfig(
@@ -47,6 +115,9 @@ class TestConfig {
         waitSeconds: (json['waitSeconds'] as num?)?.toInt() ?? 10,
         audioThreshold: (json['audioThreshold'] as num?)?.toDouble() ?? 0.15,
         preRecordDelaySeconds: (json['preRecordDelaySeconds'] as num?)?.toInt() ?? 1,
+        noiseCheck: json['noiseCheck'] as bool? ?? true,
+        noiseFloorDbfs: (json['noiseFloorDbfs'] as num?)?.toDouble() ?? -48,
+        noiseMinSnrDb: (json['noiseMinSnrDb'] as num?)?.toDouble() ?? 20,
       );
 }
 
@@ -81,6 +152,15 @@ class AgingConfig {
   /// 又不会把好机误杀（2026-12-14 由 0.15 提到 0.6）。
   double audioThreshold;
 
+  /// 底噪检测开关，默认 **开**。
+  bool noiseCheck;
+
+  /// 静音段底噪门限（dBFS），默认 −48。
+  double noiseFloorDbfs;
+
+  /// 底噪相对 1kHz 的信噪比门限（dB），默认 30。
+  double noiseMinSnrDb;
+
   AgingConfig({
     this.rssiThreshold = 23,
     this.clipSeconds = 20,
@@ -89,7 +169,17 @@ class AgingConfig {
     this.recentHours = 48,
     this.maxAttempts = 3,
     this.audioThreshold = 0.6,
+    this.noiseCheck = true,
+    this.noiseFloorDbfs = -48,
+    this.noiseMinSnrDb = 20,
   });
+
+  /// 交给 `AudioService.analyzeFile(noise: ...)` 的参数。
+  NoiseCheckConfig get noise => NoiseCheckConfig(
+        enabled: noiseCheck,
+        floorDbfs: noiseFloorDbfs,
+        minSnrDb: noiseMinSnrDb,
+      );
 
   Map<String, dynamic> toJson() => {
         'rssiThreshold': rssiThreshold,
@@ -99,6 +189,9 @@ class AgingConfig {
         'recentHours': recentHours,
         'maxAttempts': maxAttempts,
         'audioThreshold': audioThreshold,
+        'noiseCheck': noiseCheck,
+        'noiseFloorDbfs': noiseFloorDbfs,
+        'noiseMinSnrDb': noiseMinSnrDb,
       };
 
   factory AgingConfig.fromJson(Map<String, dynamic> json) => AgingConfig(
@@ -109,6 +202,9 @@ class AgingConfig {
         recentHours: (json['recentHours'] as num?)?.toInt() ?? 48,
         maxAttempts: (json['maxAttempts'] as num?)?.toInt() ?? 3,
         audioThreshold: (json['audioThreshold'] as num?)?.toDouble() ?? 0.6,
+        noiseCheck: json['noiseCheck'] as bool? ?? true,
+        noiseFloorDbfs: (json['noiseFloorDbfs'] as num?)?.toDouble() ?? -48,
+        noiseMinSnrDb: (json['noiseMinSnrDb'] as num?)?.toDouble() ?? 20,
       );
 }
 

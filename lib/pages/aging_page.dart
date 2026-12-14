@@ -133,6 +133,9 @@ class _AgingPageState extends State<AgingPage> {
     await p.setString('aging_recent_h', _recentHours.text);
     await p.setString('aging_attempts', _attempts.text);
     await p.setString('aging_threshold', _threshold.text);
+    await p.setBool('aging_noise_check', _noiseCheck);
+    await p.setString('aging_noise_floor', _noiseFloor.text);
+    await p.setString('aging_noise_snr', _noiseSnr.text);
   }
 
   AgingConfig _config() {
@@ -279,6 +282,16 @@ class _AgingPageState extends State<AgingPage> {
               _numField(_attempts, '不合格时最多换几条录音重试（默认3）'),
               const SizedBox(height: 8),
               _numField(_threshold, '自动音频分析阈值（0~1，默认0.6）'),
+              const SizedBox(height: 8),
+              _noiseSwitch(),
+              if (_noiseCheck) ...[
+                const SizedBox(height: 8),
+                _numField(_noiseFloor, '底噪门限（dBFS，默认-48，静音段≥此值判底噪大）',
+                    signed: true),
+                const SizedBox(height: 8),
+                _numField(_noiseSnr, '底噪信噪比门限（dB，默认20，0=不判）',
+                    signed: true),
+              ],
             ],
           ),
         ),
@@ -332,16 +345,32 @@ class _AgingPageState extends State<AgingPage> {
     );
   }
 
-  Widget _numField(TextEditingController controller, String label) {
+  Widget _numField(TextEditingController controller, String label,
+      {bool signed = false}) {
     return TextField(
       controller: controller,
       enabled: !_queue.running,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType: TextInputType.numberWithOptions(signed: signed, decimal: true),
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),
         isDense: true,
       ),
+    );
+  }
+
+  /// 底噪检测总开关。默认开；关掉只看 1kHz 能量占比。
+  Widget _noiseSwitch() {
+    return Row(
+      children: [
+        const Expanded(
+          child: Text('底噪检测（默认开）', style: TextStyle(fontSize: 13.5)),
+        ),
+        Switch(
+          value: _noiseCheck,
+          onChanged: _queue.running ? null : (v) => setState(() => _noiseCheck = v),
+        ),
+      ],
     );
   }
 }

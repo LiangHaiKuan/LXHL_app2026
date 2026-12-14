@@ -54,6 +54,9 @@ class _C3TestPageState extends State<C3TestPage> {
       _wait.text = prefs.getString('c3_wait') ?? '10';
       _audioThreshold.text = prefs.getString('c3_audio_threshold') ?? '0.15';
       _preDelay.text = prefs.getString('c3_pre_delay') ?? '1';
+      _noiseCheck = prefs.getBool('c3_noise_check') ?? true;
+      _noiseFloor.text = prefs.getString('c3_noise_floor') ?? '-48';
+      _noiseSnr.text = prefs.getString('c3_noise_snr') ?? '20';
     });
   }
 
@@ -88,6 +91,8 @@ class _C3TestPageState extends State<C3TestPage> {
     _wait.dispose();
     _audioThreshold.dispose();
     _preDelay.dispose();
+    _noiseFloor.dispose();
+    _noiseSnr.dispose();
     super.dispose();
   }
 
@@ -358,6 +363,16 @@ class _C3TestPageState extends State<C3TestPage> {
               const SizedBox(height: 8),
               _numberField(_audioThreshold, '自动音频分析阈值（0~1，默认0.15）'),
               const SizedBox(height: 8),
+              _noiseSwitch(),
+              if (_noiseCheck) ...[
+                const SizedBox(height: 8),
+                _numberField(_noiseFloor, '底噪门限（dBFS，默认-48，静音段≥此值判底噪大）',
+                    signed: true),
+                const SizedBox(height: 8),
+                _numberField(_noiseSnr, '底噪信噪比门限（dB，默认20，测试音比底噪至少高这么多，0=不判）',
+                    signed: true),
+              ],
+              const SizedBox(height: 8),
               _numberField(_preDelay, '下发开始录音前的延时（秒，默认1）'),
             ],
           ),
@@ -417,6 +432,24 @@ class _C3TestPageState extends State<C3TestPage> {
             '4. 长按页面任意容器可输出定位信息到调试日志。',
             style: TextStyle(fontSize: 13, height: 1.6),
           ),
+        ),
+      ],
+    );
+  }
+
+  /// 底噪检测总开关。默认开；关掉就退回「只看 1kHz 能量占比」的老逻辑。
+  Widget _noiseSwitch() {
+    return Row(
+      children: [
+        const Expanded(
+          child: Text(
+            '底噪检测（默认开）',
+            style: TextStyle(fontSize: 13.5),
+          ),
+        ),
+        Switch(
+          value: _noiseCheck,
+          onChanged: _running ? null : (v) => setState(() => _noiseCheck = v),
         ),
       ],
     );

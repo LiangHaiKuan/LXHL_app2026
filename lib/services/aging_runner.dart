@@ -277,13 +277,22 @@ class AgingRunner {
                   limitSeconds: config.clipSeconds,
                   analysisSeconds: config.clipSeconds,
                   writeClipPath: clip.path,
+                  noise: config.noise,
                 );
                 got = a;
-                final label = a.hasSignal
-                    ? '指标 ${a.metric.toStringAsFixed(3)}'
-                    : '无声';
+                final ns = a.noise;
+                final noiseBad = ns != null && !ns.ok;
+                // 指标达标但底噪超标（沙沙声/单频干扰）也算这条不合格。
+                final label = !a.hasSignal
+                    ? '无声'
+                    : (ns != null && !ns.ok)
+                        ? '指标 ${a.metric.toStringAsFixed(3)}，但${ns.reasons.join('；')}'
+                        : '指标 ${a.metric.toStringAsFixed(3)}'
+                            '${ns == null ? '' : '，${ns.summary}'}';
                 triedLog.add('#${rec.id} $label');
-                if (a.hasSignal && a.metric >= config.audioThreshold) {
+                if (a.hasSignal &&
+                    a.metric >= config.audioThreshold &&
+                    !noiseBad) {
                   analysis = a;
                   usedRec = rec;
                   keepFile = true;
@@ -348,8 +357,11 @@ class AgingRunner {
               emit(i,
                   status: StepStatus.fail,
                   detail: '尝试 $triedCount 条录音都不合格：\n${triedLog.join('\n')}\n'
-                      '→ 判定标准：指标 ≥ ${config.audioThreshold}（1kHz 能量占比）。\n'
-                      '请确认老化音源在放 1kHz、且喇叭对着设备麦克风。\n'
+                      '→ 判定标准：指标 ≥ ${config.audioThreshold}（1kHz 能量占比）'
+                      '${config.noiseCheck ? '；底噪 < ${config.noiseFloorDbfs.toStringAsFixed(0)} dBFS'
+                          '、信噪比 ≥ ${config.noiseMinSnrDb.toStringAsFixed(0)} dB' : ''}。\n'
+                      '请确认老化音源在放 1kHz、且喇叭对着设备麦克风；'
+                      '有底噪提示时查麦克风密封/屏蔽或环境噪声。\n'
                       '${keepAudio == null ? '（没有留下音频）' : '（点这一步的「失败」试听最后一条录音的前 ${config.clipSeconds}s）'}');
               failed = true;
               failReason = '录音分析未通过（${triedLog.join(' / ')}）';

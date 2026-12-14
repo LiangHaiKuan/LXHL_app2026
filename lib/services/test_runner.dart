@@ -328,7 +328,13 @@ class TestRunner {
               emit(i, status: StepStatus.fail, detail: '没有可分析的音频文件');
               failed = true;
             } else {
-              analysis = await AudioService.instance.analyzeFile(audioFile);
+              // 底噪检测默认开：静音段的电平 / 信噪比 / 单频干扰一起看，
+              // 拦住「能录到声但一直有沙沙底噪」的机器。
+              analysis = await AudioService.instance.analyzeFile(
+                audioFile,
+                noise: config.noise,
+              );
+              final ns = analysis.noise;
               if (!analysis.hasSignal) {
                 emit(i, status: StepStatus.fail,
                     detail: '音频无声，请检查麦克风或距离（点「失败」可试听这段录音）');
@@ -339,10 +345,17 @@ class TestRunner {
                         '${config.audioThreshold}，麦克风可能异常或距离过远'
                         '（点「失败」可试听这段录音）');
                 failed = true;
+              } else if (ns != null && !ns.ok) {
+                emit(i, status: StepStatus.fail,
+                    detail: '1kHz 指标 ${analysis.metric.toStringAsFixed(3)} 达标，'
+                        '但底噪不合格：${ns.reasons.join('；')}\n'
+                        '${ns.summary}（点「失败」可试听这段录音）');
+                failed = true;
               } else {
                 emit(i, status: StepStatus.pass,
                     detail: '1kHz 指标 ${analysis.metric.toStringAsFixed(3)} | '
-                        '峰值 ${analysis.peakFrequency.toStringAsFixed(0)}Hz（点击试听）');
+                        '峰值 ${analysis.peakFrequency.toStringAsFixed(0)}Hz'
+                        '${ns == null ? '' : ' | ${ns.summary}'}（点击试听）');
               }
             }
             break;
@@ -357,13 +370,16 @@ class TestRunner {
     final passed = !failed && states.where((s) => s.enabled).every((s) => s.status == StepStatus.pass);
     final d = device ?? await api.queryDevice(sn);
     heartbeat = Map<String, dynamic>.from(d.rawPayload);
+    final noiseInfo = analysis?.noise;
     final audioResult = analysis == null
         ? '未分析'
         : !analysis.hasSignal
             ? '无声'
-            : analysis.metric >= config.audioThreshold
-                ? '通过'
-                : '失败';
+            : analysis.metric < config.audioThreshold
+                ? '失败'
+                : (noiseInfo != null && !noiseInfo.ok)
+                    ? '底噪不合格'
+                    : '通过';
     await RecordStore.instance.addTestRecord(TestRecord(
       sn: sn,
       result: passed ? 'PASS' : 'FAIL',
