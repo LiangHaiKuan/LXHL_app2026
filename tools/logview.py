@@ -871,6 +871,7 @@ def main() -> int:
         if not args.quiet:
             say(dim("等待手机广播…（打开 App，并确认和电脑在同一个 WiFi）"))
         last_tip = time.time()
+        tip_shown = False
 
         while True:
             if stop_at and time.time() > stop_at:
@@ -879,10 +880,12 @@ def main() -> int:
             try:
                 data, addr = udp.recvfrom(4096)
             except socket.timeout:
-                if not args.quiet and time.time() - last_tip > 20:
-                    last_tip = time.time()
+                # 排查提示只打一次，不再每 20 秒刷屏
+                if not args.quiet and not tip_shown and time.time() - last_tip > 20:
+                    tip_shown = True
                     say(dim("… 还没收到广播。① 同一 WiFi ② 关掉路由器『AP 隔离』"
-                            " ③ 放行防火墙 ④ 或者 --scan / 直接给 IP"))
+                            " ③ 放行防火墙 ④ 或者 --scan / 直接给 IP"
+                            "（这条只提示一次，不再刷屏）"))
                 continue
             try:
                 info = json.loads(data.decode("utf-8", "replace"))
