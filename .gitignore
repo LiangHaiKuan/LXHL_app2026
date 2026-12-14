@@ -37,3 +37,7 @@ __pycache__/
 
 # 本机密钥 / GitHub 操作说明（禁止同步，永不入库）
 禁止同步-*
+
+# tools 里的公共模块是正式代码，不受上面的 _* 规则影响
+!/tools/_common.py
+!/tools/_console.py
