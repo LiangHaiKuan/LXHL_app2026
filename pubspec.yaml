@@ -32,3 +32,6 @@ flutter:
 
   assets:
     - assets/changelog.md
+    # 扫码提示音（模块内部用，见 lib/scan_input/src/scan_feedback.dart）
+    - assets/sounds/beep.wav
+    - assets/sounds/dup.wav

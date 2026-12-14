@@ -22,6 +22,14 @@ class ScanInputStore extends ChangeNotifier {
   bool _autoScan = true;
   bool get autoScan => _autoScan;
 
+  /// 扫码提示音开关（打包的 wav，不依赖马达）。
+  bool _soundEnabled = true;
+  bool get soundEnabled => _soundEnabled;
+
+  /// 扫码震动开关。
+  bool _vibrateEnabled = true;
+  bool get vibrateEnabled => _vibrateEnabled;
+
   bool _preventDuplicate = true;
   bool get preventDuplicate => _preventDuplicate;
 
@@ -56,6 +64,8 @@ class ScanInputStore extends ChangeNotifier {
   int get intervalMs => _intervalMs;
 
   void set autoScan(bool v) => _set(() => _autoScan = v);
+  void set soundEnabled(bool v) => _set(() => _soundEnabled = v);
+  void set vibrateEnabled(bool v) => _set(() => _vibrateEnabled = v);
   void set preventDuplicate(bool v) => _set(() => _preventDuplicate = v);
   void set scanCount(int v) => _set(() => _scanCount = v < 0 ? 0 : v);
   void set prefixFilter(String v) => _set(() => _prefixFilter = v.trim());
@@ -123,6 +133,12 @@ class ScanInputStore extends ChangeNotifier {
         final data = jsonDecode(await f.readAsString());
         if (data is Map) {
           _autoScan = data['autoScan'] is bool ? data['autoScan'] : _autoScan;
+          _soundEnabled = data['soundEnabled'] is bool
+              ? data['soundEnabled']
+              : _soundEnabled;
+          _vibrateEnabled = data['vibrateEnabled'] is bool
+              ? data['vibrateEnabled']
+              : _vibrateEnabled;
           _preventDuplicate = data['preventDuplicate'] is bool
               ? data['preventDuplicate']
               : _preventDuplicate;
@@ -183,6 +199,8 @@ class ScanInputStore extends ChangeNotifier {
           'series': seriesId,
           'savedAt': DateTime.now().toIso8601String(),
           'autoScan': _autoScan,
+          'soundEnabled': _soundEnabled,
+          'vibrateEnabled': _vibrateEnabled,
           'preventDuplicate': _preventDuplicate,
           'scanCount': _scanCount,
           'prefixFilter': _prefixFilter,

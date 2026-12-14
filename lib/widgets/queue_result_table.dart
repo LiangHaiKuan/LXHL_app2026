@@ -34,63 +34,294 @@ class QueueProgressBar extends StatelessWidget {
   }
 }
 
-/// 队列结果表（只显示最近 30 条，避免长队列表格过大）。
+/// 队列结果表。
+///
+/// 列多且内容长（摘要、时间、指标…），所以**整个表可以左右滑**，
+/// 同时限制高度、内部上下滑。点任意一行看这一台的全部信息
+/// （摘要 + 详情 + 每一步的结果与关键数据）。
 class QueueResultTable extends StatelessWidget {
-  const QueueResultTable({super.key, required this.items});
+  const QueueResultTable({
+    super.key,
+    required this.items,
+    this.maxHeight = 380,
+  });
 
   final List<QueueItem> items;
+  final double maxHeight;
+
+  // 列宽（总宽 = 各列之和，固定宽才能左右滚）
+  static const double _wIdx = 40;
+  static const double _wSn = 168;
+  static const double _wResult = 58;
+  static const double _wStart = 132;
+  static const double _wTime = 132;
+  static const double _wCost = 62;
+  static const double _wMetric = 76;
+  static const double _wPeak = 70;
+  static const double _wSummary = 320;
+  static const double _wMore = 46;
+
+  static const double totalWidth = _wIdx +
+      _wSn +
+      _wResult +
+      _wStart +
+      _wTime +
+      _wCost +
+      _wMetric +
+      _wPeak +
+      _wSummary +
+      _wMore;
 
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) {
       return const Text('还没有执行记录', style: TextStyle(fontSize: 13));
     }
-    final shown = items.length > 30 ? items.sublist(items.length - 30) : items;
-    return Table(
-      border: TableBorder.all(color: Colors.grey.shade300),
-      columnWidths: const <int, TableColumnWidth>{
-        0: FixedColumnWidth(30),
-        1: FlexColumnWidth(2),
-        2: FixedColumnWidth(52),
-        3: FlexColumnWidth(3),
-      },
+
+    const head = TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5);
+    const cell = TextStyle(fontSize: 11.5);
+
+    Widget box(String text, double width, TextStyle style) => SizedBox(
+          width: width,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Text(text, style: style, softWrap: true),
+          ),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const TableRow(
-          decoration: BoxDecoration(color: Color(0xFFE8EEF7)),
-          children: [
-            Text('#', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-            Text('SM码', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-            Text('结果', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-            Text('摘要', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-          ],
+        const Text(
+          '左右滑动看「开始/完成时间、耗时、音频指标、峰值、完整摘要」等列；'
+          '点右侧「详情」看这一台的全部记录',
+          style: TextStyle(fontSize: 11, color: Colors.grey),
         ),
-        for (var i = 0; i < shown.length; i++)
-          TableRow(
-            children: [
-              Text('${items.length - shown.length + i + 1}',
-                  style: const TextStyle(fontSize: 11)),
-              Text(shown[i].sn, style: const TextStyle(fontSize: 11)),
-              Text(
-                shown[i].status.label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: shown[i].status == QueueStatus.pass
-                      ? Colors.green
-                      : shown[i].status == QueueStatus.fail
-                          ? Colors.red
-                          : shown[i].status == QueueStatus.running
-                              ? Colors.orange
-                              : Colors.grey,
+        const SizedBox(height: 4),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: SingleChildScrollView(
+            // 横向：整表左右滑
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: totalWidth,
+              child: SingleChildScrollView(
+                // 纵向：内部上下滑
+                child: Table(
+                  border: TableBorder.all(color: Colors.grey.shade300),
+                  columnWidths: const <int, TableColumnWidth>{
+                    0: FixedColumnWidth(_wIdx),
+                    1: FixedColumnWidth(_wSn),
+                    2: FixedColumnWidth(_wResult),
+                    3: FixedColumnWidth(_wStart),
+                    4: FixedColumnWidth(_wTime),
+                    5: FixedColumnWidth(_wCost),
+                    6: FixedColumnWidth(_wMetric),
+                    7: FixedColumnWidth(_wPeak),
+                    8: FixedColumnWidth(_wSummary),
+                    9: FixedColumnWidth(_wMore),
+                  },
+                  children: [
+                    const TableRow(
+                      decoration: BoxDecoration(color: Color(0xFFE8EEF7)),
+                      children: [
+                        SizedBox(
+                            width: _wIdx,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('#', style: head),
+                            )),
+                        SizedBox(
+                            width: _wSn,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('SM码', style: head),
+                            )),
+                        SizedBox(
+                            width: _wResult,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('结果', style: head),
+                            )),
+                        SizedBox(
+                            width: _wStart,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('开始时间', style: head),
+                            )),
+                        SizedBox(
+                            width: _wTime,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('完成时间', style: head),
+                            )),
+                        SizedBox(
+                            width: _wCost,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('耗时s', style: head),
+                            )),
+                        SizedBox(
+                            width: _wMetric,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('音频指标', style: head),
+                            )),
+                        SizedBox(
+                            width: _wPeak,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('峰值Hz', style: head),
+                            )),
+                        SizedBox(
+                            width: _wSummary,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('摘要', style: head),
+                            )),
+                        SizedBox(
+                            width: _wMore,
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Text('详情', style: head),
+                            )),
+                      ],
+                    ),
+                    for (var i = 0; i < items.length; i++)
+                      TableRow(
+                        children: [
+                          box('${i + 1}', _wIdx, cell),
+                          box(items[i].sn, _wSn, cell),
+                          box(
+                            items[i].status.label,
+                            _wResult,
+                            TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: items[i].status == QueueStatus.pass
+                                  ? Colors.green
+                                  : items[i].status == QueueStatus.fail
+                                      ? Colors.red
+                                      : items[i].status == QueueStatus.running
+                                          ? Colors.orange
+                                          : Colors.grey,
+                            ),
+                          ),
+                          box(_fmt(items[i].startedAt), _wStart, cell),
+                          box(_fmt(items[i].result?.finishedAt), _wTime, cell),
+                          box(_cost(items[i]), _wCost, cell),
+                          box(
+                            items[i].result == null
+                                ? '-'
+                                : items[i].result!.audioMetric
+                                    .toStringAsFixed(4),
+                            _wMetric,
+                            cell,
+                          ),
+                          box(
+                            items[i].result == null ||
+                                    items[i].result!.peakFrequency <= 0
+                                ? '-'
+                                : items[i].result!.peakFrequency
+                                    .toStringAsFixed(0),
+                            _wPeak,
+                            cell,
+                          ),
+                          box(items[i].result?.summary ?? '-', _wSummary, cell),
+                          SizedBox(
+                            width: _wMore,
+                            child: IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              iconSize: 16,
+                              tooltip: '查看全部记录',
+                              icon: const Icon(Icons.open_in_new),
+                              onPressed: () =>
+                                  QueueDetailDialog.show(context, items[i]),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
-              Text(
-                shown[i].result?.summary ?? '',
-                style: const TextStyle(fontSize: 11),
-              ),
-            ],
+            ),
           ),
+        ),
       ],
     );
+  }
+
+  static String _fmt(DateTime? t) {
+    if (t == null) return '-';
+    String p(int v, [int n = 2]) => v.toString().padLeft(n, '0');
+    return '${t.year}-${p(t.month)}-${p(t.day)} '
+        '${p(t.hour)}:${p(t.minute)}:${p(t.second)}';
+  }
+
+  /// 单台耗时（秒）：开始 → 完成。
+  static String _cost(QueueItem item) {
+    final from = item.startedAt;
+    final to = item.result?.finishedAt;
+    if (from == null || to == null) return '-';
+    return (to.difference(from).inMilliseconds / 1000).toStringAsFixed(1);
+  }
+}
+
+/// 单台设备的完整记录（结果表里点「详情」打开）。
+///
+/// 内容 = 结果表所有列 + 详情块 + 每一步的结果和关键数据，
+/// 与 CSV 一致，方便现场对账时直接照着念。
+class QueueDetailDialog {
+  static Future<void> show(BuildContext context, QueueItem item) {
+    final r = item.result;
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(item.sn, style: const TextStyle(fontSize: 15)),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              _text(item),
+              style: const TextStyle(
+                  fontSize: 12.5, height: 1.6, fontFamily: 'monospace'),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    ).then((_) {});
+  }
+
+  static String _text(QueueItem item) {
+    final r = item.result;
+    final b = StringBuffer()
+      ..writeln('结果：${item.status.label}')
+      ..writeln('开始时间：${QueueResultTable._fmt(item.startedAt)}')
+      ..writeln('完成时间：${QueueResultTable._fmt(r?.finishedAt)}')
+      ..writeln('耗时：${QueueResultTable._cost(item)} 秒')
+      ..writeln('音频指标：${r == null ? '-' : r.audioMetric.toStringAsFixed(4)}')
+      ..writeln('峰值频率：'
+          '${r == null || r.peakFrequency <= 0 ? '-' : '${r.peakFrequency.toStringAsFixed(0)}Hz'}')
+      ..writeln('摘要：${r?.summary ?? '-'}')
+      ..writeln()
+      ..writeln('—— 关键信息 ——')
+      ..writeln((r?.detail ?? '').trim().isEmpty ? '-' : r!.detail.trim())
+      ..writeln()
+      ..writeln('—— 步骤明细 ——');
+    if (item.stepLines.isEmpty) {
+      b.writeln('-');
+    } else {
+      for (final line in item.stepLines) {
+        b.writeln(line);
+      }
+    }
+    return b.toString().trimRight();
   }
 }
