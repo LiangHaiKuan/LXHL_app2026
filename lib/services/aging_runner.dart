@@ -300,7 +300,7 @@ class AgingRunner {
             }
             final r = await sendAndAck(
               api: api,
-              device: device!,
+              device: device,
               sn: sn,
               command: '结束录音',
             );

@@ -102,6 +102,7 @@ class _ShipPageState extends State<ShipPage> {
       return;
     }
     await _saveConfig();
+    if (!mounted) return;
     FocusScope.of(context).unfocus();
     await _queue.start(list);
   }

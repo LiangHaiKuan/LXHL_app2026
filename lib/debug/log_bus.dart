@@ -70,12 +70,12 @@ class LogEntry {
 /// 走总线之后，同一条日志在手机屏幕上、电脑上都能看到，而且断线重连
 /// 还能补发历史。
 class LogBus {
-  LogBus._({this.capacity = 3000});
+  LogBus._();
 
   static final LogBus instance = LogBus._();
 
   /// 最多留多少行。
-  final int capacity;
+  final int capacity = 3000;
 
   final ListQueue<LogEntry> _ring = ListQueue<LogEntry>();
   final StreamController<LogEntry> _out = StreamController<LogEntry>.broadcast();

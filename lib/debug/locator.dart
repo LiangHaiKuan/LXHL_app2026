@@ -355,8 +355,8 @@ class WidgetLocator {
     try {
       final SemanticsNode? node = el.renderObject?.debugSemantics;
       if (node == null) return null;
-      final String label = node.label ?? '';
-      final String hint = node.hint ?? '';
+      final String label = node.label;
+      final String hint = node.hint;
       final StringBuffer b = StringBuffer();
       if (label.isNotEmpty) b.write(label);
       if (hint.isNotEmpty) {

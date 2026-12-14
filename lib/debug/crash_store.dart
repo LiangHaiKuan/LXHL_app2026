@@ -167,6 +167,10 @@ class CrashStore {
       await _sink?.flush();
       await _sink?.close();
       _sink = null;
+      // 顺手把日志订阅也断掉：不 cancel 会一直挂在 LogBus 上，
+      // 而且 `_sub` 只赋值不读会被 analyzer 判成 unused_field。
+      await _sub?.cancel();
+      _sub = null;
     } catch (_) {}
   }
 
