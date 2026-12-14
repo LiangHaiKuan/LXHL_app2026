@@ -33,6 +33,11 @@ class _AgingPageState extends State<AgingPage> {
   final TextEditingController _attempts = TextEditingController(text: '3');
   final TextEditingController _threshold = TextEditingController(text: '0.6');
 
+  /// 底噪检测：默认开（老化循环里的静音段正好用来量底噪）。
+  bool _noiseCheck = true;
+  final TextEditingController _noiseFloor = TextEditingController(text: '-48');
+  final TextEditingController _noiseSnr = TextEditingController(text: '20');
+
   late final BatchQueueController _queue;
 
   /// 当前这台设备的「判定音频」：只留分析用的那 20 秒 WAV。
@@ -98,6 +103,8 @@ class _AgingPageState extends State<AgingPage> {
       _recentHours,
       _attempts,
       _threshold,
+      _noiseFloor,
+      _noiseSnr,
     ]) {
       c.dispose();
     }
@@ -115,6 +122,9 @@ class _AgingPageState extends State<AgingPage> {
       _recentHours.text = p.getString('aging_recent_h') ?? '48';
       _attempts.text = p.getString('aging_attempts') ?? '3';
       _threshold.text = p.getString('aging_threshold') ?? '0.6';
+      _noiseCheck = p.getBool('aging_noise_check') ?? true;
+      _noiseFloor.text = p.getString('aging_noise_floor') ?? '-48';
+      _noiseSnr.text = p.getString('aging_noise_snr') ?? '20';
     });
   }
 
@@ -150,6 +160,11 @@ class _AgingPageState extends State<AgingPage> {
       maxAttempts: (int.tryParse(_attempts.text.trim()) ?? 3).clamp(1, 5),
       audioThreshold:
           (double.tryParse(_threshold.text.trim()) ?? 0.6).clamp(0.0, 1.0),
+      noiseCheck: _noiseCheck,
+      noiseFloorDbfs:
+          (double.tryParse(_noiseFloor.text.trim()) ?? -48).clamp(-120.0, 0.0),
+      noiseMinSnrDb:
+          (double.tryParse(_noiseSnr.text.trim()) ?? 20).clamp(0.0, 120.0),
     );
   }
 

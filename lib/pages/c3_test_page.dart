@@ -31,6 +31,11 @@ class _C3TestPageState extends State<C3TestPage> {
   final TextEditingController _audioThreshold = TextEditingController(text: '0.15');
   final TextEditingController _preDelay = TextEditingController(text: '1');
 
+  /// 底噪检测：默认开（拦住"能录到声但一直沙沙响"的机器）。
+  bool _noiseCheck = true;
+  final TextEditingController _noiseFloor = TextEditingController(text: '-48');
+  final TextEditingController _noiseSnr = TextEditingController(text: '20');
+
   late List<TestStepState> _steps;
   bool _running = false;
   bool? _passed;
@@ -76,6 +81,9 @@ class _C3TestPageState extends State<C3TestPage> {
     await prefs.setString('c3_wait', _wait.text);
     await prefs.setString('c3_audio_threshold', _audioThreshold.text);
     await prefs.setString('c3_pre_delay', _preDelay.text);
+    await prefs.setBool('c3_noise_check', _noiseCheck);
+    await prefs.setString('c3_noise_floor', _noiseFloor.text);
+    await prefs.setString('c3_noise_snr', _noiseSnr.text);
   }
 
   void _onStoreChanged() {
@@ -102,6 +110,11 @@ class _C3TestPageState extends State<C3TestPage> {
         waitSeconds: (int.tryParse(_wait.text) ?? 10).clamp(1, 300).toInt(),
         audioThreshold: (double.tryParse(_audioThreshold.text) ?? 0.15).clamp(0.0, 1.0).toDouble(),
         preRecordDelaySeconds: (int.tryParse(_preDelay.text.trim()) ?? 1).clamp(0, 120).toInt(),
+        noiseCheck: _noiseCheck,
+        noiseFloorDbfs:
+            (double.tryParse(_noiseFloor.text.trim()) ?? -48).clamp(-120.0, 0.0).toDouble(),
+        noiseMinSnrDb:
+            (double.tryParse(_noiseSnr.text.trim()) ?? 20).clamp(0.0, 120.0).toDouble(),
       );
 
   Future<void> _scan() async {
