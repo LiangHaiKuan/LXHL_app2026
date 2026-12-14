@@ -244,7 +244,7 @@ class _ShipPageState extends State<ShipPage> {
                     ? null
                     : (v) => setState(() => _bleWaitReply = v),
                 dense: true,
-                contentPadding: const EdgeInsets.zero,
+                contentPadding: EdgeInsets.zero,
                 title: const Text('等待格式化回包（FF55AA001401）'),
                 subtitle: Text(
                   _bleWaitReply
