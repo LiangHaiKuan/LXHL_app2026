@@ -24,13 +24,13 @@ class AgingPage extends StatefulWidget {
 
 class _AgingPageState extends State<AgingPage> {
   final TextEditingController _sns = TextEditingController();
-  final TextEditingController _rssi = TextEditingController(text: '20');
+  final TextEditingController _rssi = TextEditingController(text: '23');
   final TextEditingController _clip = TextEditingController(text: '20');
   final TextEditingController _minSec = TextEditingController(text: '285');
   final TextEditingController _maxSec = TextEditingController(text: '315');
   final TextEditingController _recentHours = TextEditingController(text: '48');
   final TextEditingController _attempts = TextEditingController(text: '3');
-  final TextEditingController _threshold = TextEditingController(text: '0.15');
+  final TextEditingController _threshold = TextEditingController(text: '0.6');
 
   late final BatchQueueController _queue;
 
@@ -85,13 +85,13 @@ class _AgingPageState extends State<AgingPage> {
       _maxSec.text = p.getString('aging_max_sec') ?? '315';
       _recentHours.text = p.getString('aging_recent_h') ?? '48';
       _attempts.text = p.getString('aging_attempts') ?? '3';
-      _threshold.text = p.getString('aging_threshold') ?? '0.15';
+      _threshold.text = p.getString('aging_threshold') ?? '0.6';
     });
   }
 
   String _normRssi(String? raw) {
     final v = int.tryParse(raw?.trim() ?? '');
-    if (v == null || v <= 0 || v > 31) return '20';
+    if (v == null || v <= 0 || v > 31) return '23';
     return '$v';
   }
 
@@ -110,14 +110,14 @@ class _AgingPageState extends State<AgingPage> {
     final minSec = (int.tryParse(_minSec.text.trim()) ?? 285).clamp(10, 3600);
     final maxSec = (int.tryParse(_maxSec.text.trim()) ?? 315).clamp(10, 3600);
     return AgingConfig(
-      rssiThreshold: (int.tryParse(_rssi.text.trim()) ?? 20).clamp(0, 31),
+      rssiThreshold: (int.tryParse(_rssi.text.trim()) ?? 23).clamp(0, 31),
       clipSeconds: (int.tryParse(_clip.text.trim()) ?? 20).clamp(3, 120),
       recordMinSec: minSec <= maxSec ? minSec : maxSec,
       recordMaxSec: minSec <= maxSec ? maxSec : minSec,
       recentHours: (int.tryParse(_recentHours.text.trim()) ?? 48).clamp(1, 720),
       maxAttempts: (int.tryParse(_attempts.text.trim()) ?? 3).clamp(1, 5),
       audioThreshold:
-          (double.tryParse(_threshold.text.trim()) ?? 0.15).clamp(0.0, 1.0),
+          (double.tryParse(_threshold.text.trim()) ?? 0.6).clamp(0.0, 1.0),
     );
   }
 
@@ -235,7 +235,7 @@ class _AgingPageState extends State<AgingPage> {
           title: '配置容器',
           child: Column(
             children: [
-              _numField(_rssi, '4G信号强度阈值（0~31，默认20，≥阈值算合格）'),
+              _numField(_rssi, '4G信号强度阈值（0~31，默认23，≥阈值算合格）'),
               const SizedBox(height: 8),
               _numField(_clip, '裁剪分析长度（秒，默认20，只解这么多省算力）'),
               const SizedBox(height: 8),
@@ -247,7 +247,7 @@ class _AgingPageState extends State<AgingPage> {
               const SizedBox(height: 8),
               _numField(_attempts, '不合格时最多换几条录音重试（默认3）'),
               const SizedBox(height: 8),
-              _numField(_threshold, '自动音频分析阈值（0~1，默认0.15）'),
+              _numField(_threshold, '自动音频分析阈值（0~1，默认0.6）'),
             ],
           ),
         ),
@@ -285,9 +285,12 @@ class _AgingPageState extends State<AgingPage> {
             '1. 老化时设备自己在循环放「2 秒静音 + 1 秒 1kHz」，手机不需要放音。\n'
             '2. 只分析「最近 48 小时内开始录制 + 时长 285~315 秒」的整段录音；\n'
             '   按录制时间筛，不按上传时间（有 4 月录制 12 月补传的旧音频）。\n'
-            '3. 一条不合格会自动换下一条，最多试 3 条，全不合格才判 FAIL。\n'
-            '4. 队列里某台失败不影响后续设备，接着自动跑下一台。\n'
-            '5. 最后一步「下发结束录音」即使前面失败也会执行，避免影响下一台。',
+            '3. 一条不合格会自动换下一条，最多试 3 条，全不合格才判 FAIL；\n'
+            '   判定线是「1kHz 能量占比 ≥ 0.6」，正常老化音频远高于它。\n'
+            '4. 结果表「试听」可以放这一台的判定录音：通过听合格那条，\n'
+            '   失败听最后一条，直接判断是麦克风没声还是音源没放/没对准。\n'
+            '5. 队列里某台失败不影响后续设备，接着自动跑下一台。\n'
+            '6. 最后一步「下发结束录音」即使前面失败也会执行，避免影响下一台。',
             style: TextStyle(fontSize: 13, height: 1.6),
           ),
         ),

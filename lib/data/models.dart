@@ -209,6 +209,15 @@ class BatchItemResult {
   final double peakFrequency;
   final DateTime finishedAt;
 
+  /// 判定用的那段录音在本机的临时文件路径。
+  ///
+  /// 老化验收会下载整段录音裁 20 秒分析；**通过、失败都保留这一条**，
+  /// 现场可以点「试听」直接听，判断是麦克风没声、还是音源没放/没对准。
+  final String? audioPath;
+
+  /// 这条音频的说明，例如 `录音 #57607 指标 0.812`，用于试听弹窗标题。
+  final String? audioCaption;
+
   const BatchItemResult({
     required this.sn,
     required this.passed,
@@ -217,6 +226,8 @@ class BatchItemResult {
     this.audioMetric = 0,
     this.peakFrequency = 0,
     required this.finishedAt,
+    this.audioPath,
+    this.audioCaption,
   });
 
   Map<String, dynamic> toJson() => {
@@ -227,6 +238,8 @@ class BatchItemResult {
         'audioMetric': audioMetric,
         'peakFrequency': peakFrequency,
         'finishedAt': finishedAt.toIso8601String(),
+        'audioPath': audioPath,
+        'audioCaption': audioCaption,
       };
 }
 

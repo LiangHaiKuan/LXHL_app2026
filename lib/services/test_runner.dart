@@ -236,7 +236,7 @@ class TestRunner {
               break;
             }
             // 4g_rssi 是模组换算好的档位（0~31，31 最强），不是 dBm，没有正负号。
-            // 判定：rssi >= 阈值 即合格，默认阈值 20。
+            // 判定：rssi >= 阈值 即合格，默认阈值 23（2026-12-14 由 20 提高）。
             final rssi = cur.rssiValue;
             if (rssi == null) {
               emit(i, status: StepStatus.fail, detail: '心跳报文里没有 4g_rssi 字段，取不到信号强度');
@@ -330,13 +330,19 @@ class TestRunner {
             } else {
               analysis = await AudioService.instance.analyzeFile(audioFile);
               if (!analysis.hasSignal) {
-                emit(i, status: StepStatus.fail, detail: '音频无声，请检查麦克风或距离');
+                emit(i, status: StepStatus.fail,
+                    detail: '音频无声，请检查麦克风或距离（点「失败」可试听这段录音）');
                 failed = true;
               } else if (analysis.metric < config.audioThreshold) {
-                emit(i, status: StepStatus.fail, detail: '1kHz 指标 ${analysis.metric.toStringAsFixed(3)} < ${config.audioThreshold}，麦克风可能异常或距离过远');
+                emit(i, status: StepStatus.fail,
+                    detail: '1kHz 指标 ${analysis.metric.toStringAsFixed(3)} < '
+                        '${config.audioThreshold}，麦克风可能异常或距离过远'
+                        '（点「失败」可试听这段录音）');
                 failed = true;
               } else {
-                emit(i, status: StepStatus.pass, detail: '1kHz 指标 ${analysis.metric.toStringAsFixed(3)} | 峰值 ${analysis.peakFrequency.toStringAsFixed(0)}Hz（点击试听）');
+                emit(i, status: StepStatus.pass,
+                    detail: '1kHz 指标 ${analysis.metric.toStringAsFixed(3)} | '
+                        '峰值 ${analysis.peakFrequency.toStringAsFixed(0)}Hz（点击试听）');
               }
             }
             break;

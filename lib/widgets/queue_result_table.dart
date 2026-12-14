@@ -1,6 +1,36 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../services/batch_queue.dart';
+import 'audio_player_dialog.dart';
+
+/// 打开某一台设备的「判定音频」试听弹窗。
+///
+/// 文件可能已经被系统清掉（临时目录），这种情况用 SnackBar 说清楚，
+/// 不要静默什么都不发生。
+Future<void> playAudioPath(
+  BuildContext context,
+  String path, [
+  String? caption,
+]) async {
+  final f = File(path);
+  final exists = await f.exists();
+  if (!context.mounted) return;
+  if (!exists) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('音频文件已不在本机：${path.split(Platform.pathSeparator).last}'),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (_) => AudioPlayerDialog(file: f, caption: caption),
+  );
+}
 
 /// 队列进度条：已完成 / 总数 + 通过 / 失败。
 class QueueProgressBar extends StatelessWidget {
@@ -44,10 +74,17 @@ class QueueResultTable extends StatelessWidget {
     super.key,
     required this.items,
     this.maxHeight = 380,
+    this.showAudio = true,
   });
 
   final List<QueueItem> items;
   final double maxHeight;
+
+  /// 是否显示「试听」列。
+  ///
+  /// 只有**老化验收**会把判定用的那段录音留在本机（通过/失败都有），
+  /// 发货和 PCB 的队列没有音频，传 false 免得出现一列点不动的灰按钮。
+  final bool showAudio;
 
   // 列宽（总宽 = 各列之和，固定宽才能左右滚）
   static const double _wIdx = 40;
@@ -59,6 +96,7 @@ class QueueResultTable extends StatelessWidget {
   static const double _wMetric = 76;
   static const double _wPeak = 70;
   static const double _wSummary = 320;
+  static const double _wPlay = 52;
   static const double _wMore = 46;
 
   static const double totalWidth = _wIdx +
@@ -70,6 +108,7 @@ class QueueResultTable extends StatelessWidget {
       _wMetric +
       _wPeak +
       _wSummary +
+      _wPlay +
       _wMore;
 
   @override
@@ -80,6 +119,8 @@ class QueueResultTable extends StatelessWidget {
 
     const head = TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5);
     const cell = TextStyle(fontSize: 11.5);
+    final wPlay = showAudio ? _wPlay : 0.0;
+    final tableWidth = totalWidth - (showAudio ? 0.0 : _wPlay);
 
     Widget box(String text, double width, TextStyle style) => SizedBox(
           width: width,
@@ -94,7 +135,7 @@ class QueueResultTable extends StatelessWidget {
       children: [
         const Text(
           '左右滑动看「开始/完成时间、耗时、音频指标、峰值、完整摘要」等列；'
-          '点右侧「详情」看这一台的全部记录',
+          '「试听」放这一段分析录音（通过、失败都能听）；「详情」看这一台的全部记录',
           style: TextStyle(fontSize: 11, color: Colors.grey),
         ),
         const SizedBox(height: 4),
@@ -104,26 +145,27 @@ class QueueResultTable extends StatelessWidget {
             // 横向：整表左右滑
             scrollDirection: Axis.horizontal,
             child: SizedBox(
-              width: totalWidth,
+              width: tableWidth,
               child: SingleChildScrollView(
                 // 纵向：内部上下滑
                 child: Table(
                   border: TableBorder.all(color: Colors.grey.shade300),
-                  columnWidths: const <int, TableColumnWidth>{
-                    0: FixedColumnWidth(_wIdx),
-                    1: FixedColumnWidth(_wSn),
-                    2: FixedColumnWidth(_wResult),
-                    3: FixedColumnWidth(_wStart),
-                    4: FixedColumnWidth(_wTime),
-                    5: FixedColumnWidth(_wCost),
-                    6: FixedColumnWidth(_wMetric),
-                    7: FixedColumnWidth(_wPeak),
-                    8: FixedColumnWidth(_wSummary),
-                    9: FixedColumnWidth(_wMore),
+                  columnWidths: <int, TableColumnWidth>{
+                    0: const FixedColumnWidth(_wIdx),
+                    1: const FixedColumnWidth(_wSn),
+                    2: const FixedColumnWidth(_wResult),
+                    3: const FixedColumnWidth(_wStart),
+                    4: const FixedColumnWidth(_wTime),
+                    5: const FixedColumnWidth(_wCost),
+                    6: const FixedColumnWidth(_wMetric),
+                    7: const FixedColumnWidth(_wPeak),
+                    8: const FixedColumnWidth(_wSummary),
+                    9: FixedColumnWidth(wPlay),
+                    10: const FixedColumnWidth(_wMore),
                   },
                   children: [
-                    const TableRow(
-                      decoration: BoxDecoration(color: Color(0xFFE8EEF7)),
+                    TableRow(
+                      decoration: const BoxDecoration(color: Color(0xFFE8EEF7)),
                       children: [
                         SizedBox(
                             width: _wIdx,
@@ -180,6 +222,14 @@ class QueueResultTable extends StatelessWidget {
                               child: Text('摘要', style: head),
                             )),
                         SizedBox(
+                            width: wPlay,
+                            child: showAudio
+                                ? const Padding(
+                                    padding: EdgeInsets.all(6),
+                                    child: Text('试听', style: head),
+                                  )
+                                : const SizedBox.shrink()),
+                        SizedBox(
                             width: _wMore,
                             child: Padding(
                               padding: EdgeInsets.all(6),
@@ -228,6 +278,34 @@ class QueueResultTable extends StatelessWidget {
                             cell,
                           ),
                           box(items[i].result?.summary ?? '-', _wSummary, cell),
+                          SizedBox(
+                            width: wPlay,
+                            child: !showAudio
+                                ? const SizedBox.shrink()
+                                : IconButton(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(),
+                                    iconSize: 18,
+                                    tooltip: items[i].result?.audioCaption ??
+                                        '试听这一段分析录音',
+                                    icon: Icon(
+                                      Icons.play_circle_outline,
+                                      color:
+                                          (items[i].result?.audioPath ?? '')
+                                                  .isEmpty
+                                              ? Colors.grey.shade400
+                                              : Colors.blue,
+                                    ),
+                                    onPressed:
+                                        (items[i].result?.audioPath ?? '').isEmpty
+                                            ? null
+                                            : () => playAudioPath(
+                                                  context,
+                                                  items[i].result!.audioPath!,
+                                                  items[i].result!.audioCaption,
+                                                ),
+                                  ),
+                          ),
                           SizedBox(
                             width: _wMore,
                             child: IconButton(
@@ -289,6 +367,16 @@ class QueueDetailDialog {
           ),
         ),
         actions: [
+          if ((item.result?.audioPath ?? '').isNotEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.play_circle_outline, size: 18),
+              label: const Text('试听这段录音'),
+              onPressed: () => playAudioPath(
+                ctx,
+                item.result!.audioPath!,
+                item.result!.audioCaption,
+              ),
+            ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('关闭'),
@@ -309,6 +397,7 @@ class QueueDetailDialog {
       ..writeln('峰值频率：'
           '${r == null || r.peakFrequency <= 0 ? '-' : '${r.peakFrequency.toStringAsFixed(0)}Hz'}')
       ..writeln('摘要：${r?.summary ?? '-'}')
+      ..writeln('判定音频：${(r?.audioCaption ?? '').isEmpty ? '-' : r!.audioCaption}')
       ..writeln()
       ..writeln('—— 关键信息 ——')
       ..writeln((r?.detail ?? '').trim().isEmpty ? '-' : r!.detail.trim())

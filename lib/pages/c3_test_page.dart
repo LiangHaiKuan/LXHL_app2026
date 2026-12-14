@@ -25,7 +25,7 @@ class C3TestPage extends StatefulWidget {
 
 class _C3TestPageState extends State<C3TestPage> {
   final TextEditingController _sn = TextEditingController();
-  final TextEditingController _rssi = TextEditingController(text: '20');
+  final TextEditingController _rssi = TextEditingController(text: '23');
   final TextEditingController _playMs = TextEditingController(text: '2000');
   final TextEditingController _wait = TextEditingController(text: '10');
   final TextEditingController _audioThreshold = TextEditingController(text: '0.15');
@@ -57,12 +57,12 @@ class _C3TestPageState extends State<C3TestPage> {
     });
   }
 
-  /// 4g_rssi 是模组换算好的档位（0~31，31 最强），阈值直接填档位，默认 20。
-  /// 老版本存的是 dBm 负值（如 -60），语义已变，读到负数或越界一律回落到 20。
+  /// 4g_rssi 是模组换算好的档位（0~31，31 最强），阈值直接填档位，默认 23。
+  /// 老版本存的是 dBm 负值（如 -60）或更老的默认 20，语义已变，读到负数或越界一律回落到 23。
   String _normalizeRssiText(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return '20';
+    if (raw == null || raw.trim().isEmpty) return '23';
     final v = int.tryParse(raw.trim());
-    if (v == null || v <= 0 || v > 31) return '20';
+    if (v == null || v <= 0 || v > 31) return '23';
     return '$v';
   }
 
@@ -92,7 +92,7 @@ class _C3TestPageState extends State<C3TestPage> {
   }
 
   TestConfig _config() => TestConfig(
-        rssiThreshold: (int.tryParse(_rssi.text.trim()) ?? 20).clamp(0, 31).toInt(),
+        rssiThreshold: (int.tryParse(_rssi.text.trim()) ?? 23).clamp(0, 31).toInt(),
         playDurationMs: (int.tryParse(_playMs.text) ?? 2000).clamp(100, 60000).toInt(),
         waitSeconds: (int.tryParse(_wait.text) ?? 10).clamp(1, 300).toInt(),
         audioThreshold: (double.tryParse(_audioThreshold.text) ?? 0.15).clamp(0.0, 1.0).toDouble(),
@@ -143,9 +143,28 @@ class _C3TestPageState extends State<C3TestPage> {
     }
   }
 
+  /// 「自动音频分析」这一行能否点开试听。
+  ///
+  /// **通过、失败都能听**：失败时现场要听这段录音，判断到底是麦克风没声、
+  /// 还是 1kHz 没放出来/没对准，光看指标数字分不出来。
+  bool _canPlayAudio(int i) =>
+      i == TestRunner.audioStepIndex &&
+      _audioFile != null &&
+      (_steps[i].status == StepStatus.pass ||
+          _steps[i].status == StepStatus.fail);
+
   Future<void> _playAudio() async {
     final file = _audioFile;
-    if (file == null || !await file.exists()) return;
+    if (file == null || !await file.exists()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('这一段没有可试听的录音（录音没拿到，或还没做音频分析）'),
+          duration: Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -276,24 +295,26 @@ class _C3TestPageState extends State<C3TestPage> {
                           style: const TextStyle(fontSize: 12),
                         ),
                         InkWell(
-                          onTap: i == TestRunner.audioStepIndex && _steps[i].status == StepStatus.pass
-                              ? _playAudio
-                              : null,
+                          onTap: _canPlayAudio(i) ? _playAudio : null,
                           child: Text(
                             _statusText(_steps[i].status),
                             style: TextStyle(
                               color: _statusColor(_steps[i].status),
                               fontWeight: FontWeight.bold,
-                              decoration:
-                                  i == TestRunner.audioStepIndex && _steps[i].status == StepStatus.pass
-                                      ? TextDecoration.underline
-                                      : null,
+                              decoration: _canPlayAudio(i)
+                                  ? TextDecoration.underline
+                                  : null,
                             ),
                           ),
                         ),
                       ],
                     ),
                 ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '「自动音频分析」这一行：点「通过」或「失败」都能试听这段录音',
+                style: TextStyle(fontSize: 11, color: Colors.grey),
               ),
               const SizedBox(height: 10),
               AnimatedContainer(
@@ -329,7 +350,7 @@ class _C3TestPageState extends State<C3TestPage> {
           title: '配置容器',
           child: Column(
             children: [
-              _numberField(_rssi, '4G信号强度阈值（0~31，默认20，≥阈值算合格）'),
+              _numberField(_rssi, '4G信号强度阈值（0~31，默认23，≥阈值算合格）'),
               const SizedBox(height: 8),
               _numberField(_playMs, '播放时长（毫秒，固定1000Hz）'),
               const SizedBox(height: 8),

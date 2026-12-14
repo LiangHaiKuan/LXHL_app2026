@@ -4,9 +4,12 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 class AudioPlayerDialog extends StatefulWidget {
-  const AudioPlayerDialog({super.key, required this.file});
+  const AudioPlayerDialog({super.key, required this.file, this.caption});
 
   final File file;
+
+  /// 额外说明，例如「录音 #57607 · 指标 0.812 · 峰值 1000Hz」。
+  final String? caption;
 
   @override
   State<AudioPlayerDialog> createState() => _AudioPlayerDialogState();
@@ -50,6 +53,14 @@ class _AudioPlayerDialogState extends State<AudioPlayerDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(widget.file.path.split(Platform.pathSeparator).last),
+            if (widget.caption != null && widget.caption!.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                widget.caption!.trim(),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12.5, height: 1.4),
+              ),
+            ],
             const SizedBox(height: 12),
             Slider(
               value: (_dragging ? _position.inMilliseconds.toDouble() : _position.inMilliseconds.toDouble()).clamp(0.0, maxMs),

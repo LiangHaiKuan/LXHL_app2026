@@ -77,6 +77,11 @@ class AgingRunner {
     final triedLog = <String>[];
     var triedCount = 0;
 
+    /// 判定用的那段录音（通过 = 合格那条；失败 = 最后一条）。
+    /// 现场要能点「试听」直接听，所以这条**不删**，交给页面播放。
+    File? keepAudio;
+    String keepCaption = '';
+
     for (var i = 0; i < states.length; i++) {
       // 收尾步永远执行：设备可能还在录音，不清掉会影响下一台/下一轮。
       final isCleanup = i == cleanupStepIndex;
@@ -234,12 +239,15 @@ class AgingRunner {
             for (var k = 0; k < attempts && k < cands.length; k++) {
               final rec = cands[k];
               triedCount = k + 1;
+              // 最后一次尝试（或最后一条候选）无论成败都留下音频给现场试听。
+              final isLastTry = k + 1 >= attempts || k + 1 >= cands.length;
               emit(i,
                   status: StepStatus.running,
                   detail: '第 ${k + 1}/$attempts 次：录音 #${rec.id}'
                       '（${rec.durationSec}s，${_ago(rec.startTime)}）下载中…');
               final f = File(
                   '${temp.path}/AGING_${sn}_${rec.id}.${_ext(rec.fileName)}');
+              var keepFile = false;
               try {
                 await api.downloadAudio(
                   audioId: rec.id,
@@ -258,6 +266,10 @@ class AgingRunner {
                 if (a.hasSignal && a.metric >= config.audioThreshold) {
                   analysis = a;
                   usedRec = rec;
+                  keepFile = true;
+                  keepAudio = f;
+                  keepCaption = '录音 #${rec.id} · $label · 峰值 '
+                      '${a.peakFrequency.toStringAsFixed(0)}Hz';
                   emit(i,
                       status: StepStatus.pass,
                       detail: '录音 #${rec.id}（${rec.durationSec}s）通过：'
@@ -265,6 +277,11 @@ class AgingRunner {
                           ' | 峰值 ${a.peakFrequency.toStringAsFixed(0)}Hz'
                           ' | 第 ${k + 1} 次尝试（点击试听）');
                   break;
+                }
+                if (isLastTry) {
+                  keepFile = true;
+                  keepAudio = f;
+                  keepCaption = '录音 #${rec.id} · $label（未通过）';
                 }
                 emit(i,
                     status: StepStatus.running,
@@ -275,7 +292,7 @@ class AgingRunner {
                     status: StepStatus.running,
                     detail: '第 ${k + 1} 次失败（录音 #${rec.id}：$e），换下一条…');
               } finally {
-                if (await f.exists()) {
+                if (!keepFile && await f.exists()) {
                   try {
                     await f.delete();
                   } catch (_) {}
@@ -287,7 +304,8 @@ class AgingRunner {
                   status: StepStatus.fail,
                   detail: '尝试 $triedCount 条录音都不合格：\n${triedLog.join('\n')}\n'
                       '→ 判定标准：指标 ≥ ${config.audioThreshold}（1kHz 能量占比）。\n'
-                      '请确认老化音源在放 1kHz、且喇叭对着设备麦克风。');
+                      '请确认老化音源在放 1kHz、且喇叭对着设备麦克风。\n'
+                      '${keepAudio == null ? '（没有留下音频）' : '（点「失败」可试听最后一条录音）'}');
               failed = true;
               failReason = '录音分析未通过（${triedLog.join(' / ')}）';
             }
@@ -347,6 +365,9 @@ class AgingRunner {
       detail.writeln('采用录音 #${usedRec.id}（${usedRec.durationSec}s，'
           '开始于 ${_fmt(usedRec.startTime)}）');
     }
+    if (keepCaption.isNotEmpty) {
+      detail.writeln('判定音频：$keepCaption（结果表点「试听」可听）');
+    }
 
     onLog(passed ? '老化验收 $sn 通过' : '老化验收 $sn 失败：$failReason');
     return BatchItemResult(
@@ -357,6 +378,8 @@ class AgingRunner {
       audioMetric: metric,
       peakFrequency: peak,
       finishedAt: DateTime.now(),
+      audioPath: keepAudio?.path,
+      audioCaption: keepCaption.isEmpty ? null : keepCaption,
     );
   }
 
