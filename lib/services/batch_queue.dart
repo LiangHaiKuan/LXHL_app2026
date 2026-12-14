@@ -147,7 +147,10 @@ class BatchQueueController extends ChangeNotifier {
   /// 结果表 / CSV 的完整列。**界面里能看到的东西都在这里**，方便事后追。
   ///
   /// 顺序：先定位（序号/SM码/结果）→ 时间（开始/完成/耗时）→ 判定数据
-  /// （音频指标/峰值）→ 文字（摘要/详情）→ 逐步骤明细。
+  /// （音频指标/峰值/判定录音编号）→ 文字（摘要/详情）→ 逐步骤明细。
+  ///
+  /// 「判定录音」只记编号和指标文本，**不写音频文件/路径**：
+  /// CSV 是留档对账用的，音频留在手机上试听即可。
   List<List<dynamic>> tableRows() => [
         [
           '序号',
@@ -158,6 +161,7 @@ class BatchQueueController extends ChangeNotifier {
           '耗时(秒)',
           '音频指标',
           '峰值(Hz)',
+          '判定录音',
           '摘要',
           '详情',
           '步骤明细',
@@ -176,6 +180,7 @@ class BatchQueueController extends ChangeNotifier {
             items[i].result == null
                 ? ''
                 : items[i].result!.peakFrequency.toStringAsFixed(0),
+            items[i].result?.audioCaption ?? '',
             items[i].result?.summary ?? '',
             _flat(items[i].result?.detail ?? ''),
             items[i].stepLines.join(' / '),

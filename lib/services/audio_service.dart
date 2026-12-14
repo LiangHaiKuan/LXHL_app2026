@@ -50,10 +50,15 @@ class AudioService {
   /// [analysisSeconds] 是参与 Goertzel 计算的秒数：
   ///  - PCB 测试沿用 3 秒（播放是 2 秒连续 1kHz，取开头即可）；
   ///  - 老化传 20，让整个裁剪段都参与，避免刚好切在静音段上。
+  /// [writeClipPath] 非空时，把**解码出来的前段 PCM 落成 WAV** 写到这里。
+  ///
+  /// 现场试听只想要分析用的那 20 秒，而不是把 5 分钟整段放一遍；直接复用
+  /// 这次解码结果写 WAV，避免为了试听再解一遍码、也避免整段外放听不出重点。
   Future<AudioAnalysisResult> analyzeFile(
     File file, {
     int limitSeconds = 0,
     int analysisSeconds = 3,
+    String? writeClipPath,
   }) async {
     final temp = await getTemporaryDirectory();
     final pcmFile = File(
@@ -66,7 +71,20 @@ class AudioService {
         'limitMs': limitSeconds > 0 ? limitSeconds * 1000 : 0,
       });
       final sampleRate = (info?['sampleRate'] as num?)?.toInt() ?? 48000;
+      final channels = (info?['channels'] as num?)?.toInt() ?? 1;
       final bytes = await pcmFile.readAsBytes();
+      if (writeClipPath != null && writeClipPath.isNotEmpty && bytes.isNotEmpty) {
+        final want = limitSeconds > 0
+            ? sampleRate * channels * 2 * limitSeconds
+            : bytes.length;
+        final clipLen = math.min(bytes.length, want);
+        await _writeWav(
+          writeClipPath,
+          Uint8List.sublistView(bytes, 0, clipLen),
+          sampleRate,
+          channels,
+        );
+      }
       final sampleCount = bytes.length ~/ 2;
       if (sampleCount < sampleRate) {
         return const AudioAnalysisResult(
@@ -129,6 +147,43 @@ class AudioService {
     } finally {
       if (await pcmFile.exists()) await pcmFile.delete();
     }
+  }
+
+  /// 把 16bit 小端裸 PCM 包成标准 WAV，播放器/系统都能直接放。
+  Future<void> _writeWav(
+    String path,
+    Uint8List pcm,
+    int sampleRate,
+    int channels,
+  ) async {
+    final ch = channels <= 0 ? 1 : channels;
+    final dataLen = pcm.length;
+    final byteRate = sampleRate * ch * 2;
+    final header = ByteData(44);
+    void tag(int offset, String s) {
+      for (var i = 0; i < s.length; i++) {
+        header.setUint8(offset + i, s.codeUnitAt(i));
+      }
+    }
+
+    tag(0, 'RIFF');
+    header.setUint32(4, 36 + dataLen, Endian.little);
+    tag(8, 'WAVE');
+    tag(12, 'fmt ');
+    header.setUint32(16, 16, Endian.little); // PCM 头长度
+    header.setUint16(20, 1, Endian.little); // PCM
+    header.setUint16(22, ch, Endian.little);
+    header.setUint32(24, sampleRate, Endian.little);
+    header.setUint32(28, byteRate, Endian.little);
+    header.setUint16(32, ch * 2, Endian.little); // block align
+    header.setUint16(34, 16, Endian.little); // 16bit
+    tag(36, 'data');
+    header.setUint32(40, dataLen, Endian.little);
+
+    final sink = File(path).openWrite();
+    sink.add(header.buffer.asUint8List());
+    sink.add(pcm);
+    await sink.close();
   }
 
   double _goertzelPower(Float32List data, int count, int sampleRate, int frequency) {

@@ -8,6 +8,7 @@ import '../data/api_client.dart';
 import '../scan_input/scan_input.dart';
 import '../services/aging_runner.dart';
 import '../services/batch_queue.dart';
+import '../services/test_runner.dart' show StepStatus;
 import '../widgets/queue_result_table.dart';
 import '../widgets/section_card.dart';
 import '../widgets/step_table.dart';
@@ -34,17 +35,30 @@ class _AgingPageState extends State<AgingPage> {
 
   late final BatchQueueController _queue;
 
+  /// 当前这台设备的「判定音频」：只留分析用的那 20 秒 WAV。
+  /// 通过 = 合格那条；失败 = 最后试的那条。步骤表点状态就能放。
+  String? _audioPath;
+  String _audioCaption = '';
+
   @override
   void initState() {
     super.initState();
     _queue = BatchQueueController(
       stepNames: AgingRunner.stepNames,
       runOne: (sn, enabled, onStep) {
+        // 换设备了，上一台的音频不再对应这张步骤表。
+        _audioPath = null;
+        _audioCaption = '';
         final runner = AgingRunner(
           api: widget.api,
           config: _config(),
           onStep: onStep,
           onLog: AppLogger.instance.info,
+          onAudioReady: (path, caption) {
+            _audioPath = path;
+            _audioCaption = caption;
+            if (mounted) setState(() {});
+          },
         );
         return runner.run(sn: sn, enabled: enabled);
       },
@@ -54,6 +68,21 @@ class _AgingPageState extends State<AgingPage> {
 
   void _onQueue() {
     if (mounted) setState(() {});
+  }
+
+  /// 只有「找录音并分析」这一步、且已经有判定音频时，才允许点状态试听。
+  bool _canPlayAudio(int index) {
+    if (index != AgingRunner.audioStepIndex) return false;
+    if (index >= _queue.steps.length) return false;
+    final st = _queue.steps[index].status;
+    if (st != StepStatus.pass && st != StepStatus.fail) return false;
+    return (_audioPath ?? '').isNotEmpty;
+  }
+
+  Future<void> _playAudio() async {
+    final path = _audioPath;
+    if (path == null || path.isEmpty) return;
+    await playAudioPath(context, path, _audioCaption);
   }
 
   @override
@@ -219,6 +248,8 @@ class _AgingPageState extends State<AgingPage> {
                 steps: _queue.steps,
                 running: running,
                 onToggle: _queue.toggle,
+                canPlay: _canPlayAudio,
+                onPlay: (_) => _playAudio(),
               ),
               const SizedBox(height: 10),
               if (_queue.items.isNotEmpty)
@@ -287,10 +318,13 @@ class _AgingPageState extends State<AgingPage> {
             '   按录制时间筛，不按上传时间（有 4 月录制 12 月补传的旧音频）。\n'
             '3. 一条不合格会自动换下一条，最多试 3 条，全不合格才判 FAIL；\n'
             '   判定线是「1kHz 能量占比 ≥ 0.6」，正常老化音频远高于它。\n'
-            '4. 结果表「试听」可以放这一台的判定录音：通过听合格那条，\n'
+            '4. 「找录音并分析」这一步点「通过」或「失败」都能试听判定音频，\n'
+            '   放的就是分析用的那 20 秒（不是整段 5 分钟）：通过听合格那条，\n'
             '   失败听最后一条，直接判断是麦克风没声还是音源没放/没对准。\n'
-            '5. 队列里某台失败不影响后续设备，接着自动跑下一台。\n'
-            '6. 最后一步「下发结束录音」即使前面失败也会执行，避免影响下一台。',
+            '5. 结果表也有「试听」列（同一条 20 秒录音）；导出的 CSV 只记数据\n'
+            '   （指标 / 峰值 / 判定录音编号 / 步骤明细），不带音频文件。\n'
+            '6. 队列里某台失败不影响后续设备，接着自动跑下一台。\n'
+            '7. 最后一步「下发结束录音」即使前面失败也会执行，避免影响下一台。',
             style: TextStyle(fontSize: 13, height: 1.6),
           ),
         ),

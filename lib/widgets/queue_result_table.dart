@@ -133,10 +133,11 @@ class QueueResultTable extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           '左右滑动看「开始/完成时间、耗时、音频指标、峰值、完整摘要」等列；'
-          '「试听」放这一段分析录音（通过、失败都能听）；「详情」看这一台的全部记录',
-          style: TextStyle(fontSize: 11, color: Colors.grey),
+          '${showAudio ? '「试听」放这一段 20 秒分析录音（通过、失败都能听）；' : ''}'
+          '「详情」看这一台的全部记录',
+          style: const TextStyle(fontSize: 11, color: Colors.grey),
         ),
         const SizedBox(height: 4),
         ConstrainedBox(

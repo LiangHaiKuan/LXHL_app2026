@@ -12,11 +12,19 @@ class StepTable extends StatelessWidget {
     required this.steps,
     this.running = false,
     this.onToggle,
+    this.canPlay,
+    this.onPlay,
   });
 
   final List<TestStepState> steps;
   final bool running;
   final void Function(int index, bool enabled)? onToggle;
+
+  /// 这一行的「通过 / 失败」能不能点开试听（和 PCB 测试页一致）。
+  final bool Function(int index)? canPlay;
+
+  /// 点了可试听那一行的状态文字。
+  final void Function(int index)? onPlay;
 
   static Color statusColor(StepStatus status) {
     switch (status) {
@@ -84,17 +92,56 @@ class StepTable extends StatelessWidget {
                     : steps[i].detail,
                 style: const TextStyle(fontSize: 12),
               ),
-              Text(
-                statusText(steps[i].status),
-                style: TextStyle(
-                  color: statusColor(steps[i].status),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
+              _StatusCell(
+                status: steps[i].status,
+                playable: canPlay?.call(i) ?? false,
+                onPlay: () => onPlay?.call(i),
               ),
             ],
           ),
       ],
+    );
+  }
+}
+
+/// 结果单元格：可试听时加下划线 + 手型，点「通过 / 失败」直接放那段音频。
+class _StatusCell extends StatelessWidget {
+  const _StatusCell({
+    required this.status,
+    required this.playable,
+    required this.onPlay,
+  });
+
+  final StepStatus status;
+  final bool playable;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      StepTable.statusText(status),
+      style: TextStyle(
+        color: StepTable.statusColor(status),
+        fontWeight: FontWeight.bold,
+        fontSize: 12,
+        decoration: playable ? TextDecoration.underline : null,
+      ),
+    );
+    if (!playable) return text;
+    return InkWell(
+      onTap: onPlay,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          text,
+          const SizedBox(width: 3),
+          Icon(
+            Icons.play_circle_outline,
+            size: 14,
+            color: StepTable.statusColor(status),
+          ),
+        ],
+      ),
     );
   }
 }

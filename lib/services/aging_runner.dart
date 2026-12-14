@@ -26,12 +26,22 @@ class AgingRunner {
     required this.config,
     required this.onStep,
     required this.onLog,
+    this.onAudioReady,
   });
 
   final ApiClient api;
   final AgingConfig config;
   final void Function(int index, TestStepState state) onStep;
   final void Function(String message) onLog;
+
+  /// 判定音频准备好时立刻回调（path, 说明）。
+  ///
+  /// 步骤表在音频分析这一步一显示「通过/失败」就要能点开试听，
+  /// 不能等整台跑完（后面还有收尾结束录音那一脚）。
+  final void Function(String path, String caption)? onAudioReady;
+
+  /// 「找录音并分析」这一步的下标：只有它允许点状态试听。
+  static const int audioStepIndex = 4;
 
   static const stepNames = [
     '设备是否在线',
@@ -77,8 +87,10 @@ class AgingRunner {
     final triedLog = <String>[];
     var triedCount = 0;
 
-    /// 判定用的那段录音（通过 = 合格那条；失败 = 最后一条）。
-    /// 现场要能点「试听」直接听，所以这条**不删**，交给页面播放。
+    /// 判定用的那段音频（通过 = 合格那条；失败 = 最后一条）。
+    ///
+    /// **只留分析用的前 N 秒（默认 20s）WAV**，整段 300 秒原文件分析完就删：
+    /// 现场只想听判断依据那一段，放 5 分钟没意义还占空间。
     File? keepAudio;
     String keepCaption = '';
 
@@ -247,7 +259,13 @@ class AgingRunner {
                       '（${rec.durationSec}s，${_ago(rec.startTime)}）下载中…');
               final f = File(
                   '${temp.path}/AGING_${sn}_${rec.id}.${_ext(rec.fileName)}');
+              // 试听只放分析用的那一段（默认 20 秒），不是整段 5 分钟。
+              final clip = File(
+                  '${temp.path}/AGING_${sn}_${rec.id}_${config.clipSeconds}s.wav');
               var keepFile = false;
+              var passedThisTry = false;
+              AudioAnalysisResult? got;
+
               try {
                 await api.downloadAudio(
                   audioId: rec.id,
@@ -258,7 +276,9 @@ class AgingRunner {
                   f,
                   limitSeconds: config.clipSeconds,
                   analysisSeconds: config.clipSeconds,
+                  writeClipPath: clip.path,
                 );
+                got = a;
                 final label = a.hasSignal
                     ? '指标 ${a.metric.toStringAsFixed(3)}'
                     : '无声';
@@ -267,36 +287,61 @@ class AgingRunner {
                   analysis = a;
                   usedRec = rec;
                   keepFile = true;
-                  keepAudio = f;
-                  keepCaption = '录音 #${rec.id} · $label · 峰值 '
-                      '${a.peakFrequency.toStringAsFixed(0)}Hz';
-                  emit(i,
-                      status: StepStatus.pass,
-                      detail: '录音 #${rec.id}（${rec.durationSec}s）通过：'
-                          '$label ≥ ${config.audioThreshold}'
-                          ' | 峰值 ${a.peakFrequency.toStringAsFixed(0)}Hz'
-                          ' | 第 ${k + 1} 次尝试（点击试听）');
-                  break;
-                }
-                if (isLastTry) {
+                  passedThisTry = true;
+                  keepCaption = '录音 #${rec.id} · 前${config.clipSeconds}s'
+                      ' · $label · 峰值 ${a.peakFrequency.toStringAsFixed(0)}Hz';
+                } else if (isLastTry) {
                   keepFile = true;
-                  keepAudio = f;
-                  keepCaption = '录音 #${rec.id} · $label（未通过）';
+                  keepCaption =
+                      '录音 #${rec.id} · 前${config.clipSeconds}s · $label（未通过）';
                 }
-                emit(i,
-                    status: StepStatus.running,
-                    detail: '第 ${k + 1} 次未通过（录音 #${rec.id} $label），换下一条…');
               } catch (e) {
                 triedLog.add('#${rec.id} 下载/分析失败');
+              }
+
+              // 定下要留的音频：优先留裁好的 WAV（20 秒），裁失败才退回整段。
+              if (keepFile) {
+                if (await clip.exists() && await clip.length() > 2048) {
+                  keepAudio = clip;
+                  // 整段 5 分钟原文件没用了，删掉省空间（一台一条会堆几十 MB）。
+                  if (await f.exists()) {
+                    try {
+                      await f.delete();
+                    } catch (_) {}
+                  }
+                } else {
+                  keepAudio = f;
+                }
+                onAudioReady?.call(keepAudio!.path, keepCaption);
+              } else {
+                for (final x in [clip, f]) {
+                  if (await x.exists()) {
+                    try {
+                      await x.delete();
+                    } catch (_) {}
+                  }
+                }
+              }
+
+              if (passedThisTry) {
+                final a = got!;
+                emit(i,
+                    status: StepStatus.pass,
+                    detail: '录音 #${rec.id}（${rec.durationSec}s）通过：'
+                        '指标 ${a.metric.toStringAsFixed(3)} ≥ ${config.audioThreshold}'
+                        ' | 峰值 ${a.peakFrequency.toStringAsFixed(0)}Hz'
+                        ' | 第 ${k + 1} 次尝试（点「通过」试听这 ${config.clipSeconds}s）');
+                break;
+              }
+              if (!isLastTry) {
+                final why = got == null
+                    ? '下载/分析失败'
+                    : (got.hasSignal
+                        ? '指标 ${got.metric.toStringAsFixed(3)}'
+                        : '无声');
                 emit(i,
                     status: StepStatus.running,
-                    detail: '第 ${k + 1} 次失败（录音 #${rec.id}：$e），换下一条…');
-              } finally {
-                if (!keepFile && await f.exists()) {
-                  try {
-                    await f.delete();
-                  } catch (_) {}
-                }
+                    detail: '第 ${k + 1} 次未通过（录音 #${rec.id} $why），换下一条…');
               }
             }
             if (analysis == null) {
@@ -305,7 +350,7 @@ class AgingRunner {
                   detail: '尝试 $triedCount 条录音都不合格：\n${triedLog.join('\n')}\n'
                       '→ 判定标准：指标 ≥ ${config.audioThreshold}（1kHz 能量占比）。\n'
                       '请确认老化音源在放 1kHz、且喇叭对着设备麦克风。\n'
-                      '${keepAudio == null ? '（没有留下音频）' : '（点「失败」可试听最后一条录音）'}');
+                      '${keepAudio == null ? '（没有留下音频）' : '（点这一步的「失败」试听最后一条录音的前 ${config.clipSeconds}s）'}');
               failed = true;
               failReason = '录音分析未通过（${triedLog.join(' / ')}）';
             }
@@ -366,7 +411,8 @@ class AgingRunner {
           '开始于 ${_fmt(usedRec.startTime)}）');
     }
     if (keepCaption.isNotEmpty) {
-      detail.writeln('判定音频：$keepCaption（结果表点「试听」可听）');
+      detail.writeln('判定音频：$keepCaption'
+          '（步骤表点这一步的「通过/失败」直接试听）');
     }
 
     onLog(passed ? '老化验收 $sn 通过' : '老化验收 $sn 失败：$failReason');
