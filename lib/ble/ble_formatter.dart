@@ -48,7 +48,7 @@ class BleCandidate {
   final int rssi;
 }
 
-/// 蓝牙格式化（BLCFG1）。
+/// 蓝牙格式化（现场协议 `BLCFG1`）。
 ///
 /// 现场流程（跟「批量蓝牙指令下发」里那条协议一一对应）：
 ///
@@ -60,16 +60,16 @@ class BleCandidate {
 /// CMD=hex|FF55AA0014|1|FF55AA001401|0||65000|400|格式化
 /// ```
 ///
-/// 解读：发 `FF55AA0014`，等回包含 `FF55AA001401`，超时 65 秒
-/// （设备要花约 60 秒完成格式化并重启，重启完才会回这条）。
+/// 解读：
+///   · **蓝牙名 = 这台设备的 SM 码**（每台都不一样），所以按 SM 码扫，
+///     一批 20 台同时通电也不会连错隔壁那台；
+///   · 发 `FF55AA0014`，等回包包含 `FF55AA001401`，超时 65 秒
+///     （设备要花约 60 秒完成格式化并重启，重启完才回这条）。
 ///
-/// 所以这里的判定只有一条：**65 秒内收到 FF55AA001401 = 成功**。
+/// 判定只有一条：**65 秒内收到 FF55AA001401 = 成功**。
 /// 设备重启会断链，断开本身不算失败（回包已经拿到了）。
 class BleFormatter {
   BleFormatter._();
-
-  /// 现场设备的固定蓝牙名。
-  static const String defaultName = 'BLCFG1';
 
   static const String serviceUuid = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
   static const String writeUuid = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
@@ -84,16 +84,15 @@ class BleFormatter {
   /// 连接超时（秒）。
   static const int connectTimeoutSeconds = 15;
 
-  /// 扫描时先收多久再挑信号最强的一台（秒）。
-  ///
-  /// 工位上可能同时有多台同名设备在广播，直接连第一台可能连错，
-  /// 所以留一个短窗口按 RSSI 排序。3 秒对产线节奏影响很小。
-  static const int collectSeconds = 3;
+  /// 扫描到目标后多等一会儿，确认不是同名干扰（秒）。
+  static const int collectSeconds = 2;
 
-  /// 扫一台设备并完成格式化。**永不抛异常**，失败都折进返回值。
+  /// 按「蓝牙名」扫一台设备并完成格式化。**永不抛异常**，失败都折进返回值。
+  ///
+  /// [targetName] 就是这台设备的 **SM 码**：现场每一台的蓝牙名都不一样，
+  /// 蓝牙名 = SM 码，所以按 SM 码扫就一定不会连错隔壁那台。
   static Future<BleFormatResult> format({
-    String name = defaultName,
-    String mac = '',
+    required String targetName,
     int scanTimeoutSeconds = 20,
     int timeoutSeconds = 65,
     String commandHex = defaultCommandHex,
@@ -104,6 +103,15 @@ class BleFormatter {
     void log(String m) {
       L.i('BLE', m);
       onLog?.call(m);
+    }
+
+    final target = targetName.trim().toUpperCase();
+    if (target.isEmpty) {
+      return BleFormatResult(
+        ok: false,
+        message: '没给目标设备名（应该是 SM 码）',
+        elapsedMs: sw.elapsedMilliseconds,
+      );
     }
 
     final wantCommand = parseHex(commandHex);
@@ -143,19 +151,13 @@ class BleFormatter {
       final byMac = <String, ScanResult>{};
       scanSub = FlutterBluePlus.onScanResults.listen((results) {
         for (final r in results) {
-          final m = r.device.remoteId.str;
-          final n = r.device.platformName.trim();
-          bool hit;
-          if (mac.trim().isNotEmpty) {
-            hit = normalizeMac(m) == normalizeMac(mac);
-          } else {
-            hit = n.toUpperCase() == name.trim().toUpperCase();
-          }
-          if (hit) byMac[m] = r;
+          // 蓝牙名 = SM 码，名字对上了就是这一台。
+          final n = r.device.platformName.trim().toUpperCase();
+          if (n == target) byMac[r.device.remoteId.str] = r;
         }
       });
 
-      log('开始扫描「${mac.trim().isEmpty ? name : mac.trim()}」，最多 ${scanTimeoutSeconds}s');
+      log('开始扫描「$targetName」，最多 ${scanTimeoutSeconds}s');
       await FlutterBluePlus.startScan(
         timeout: Duration(seconds: scanTimeoutSeconds),
         continuousUpdates: true,
@@ -163,15 +165,15 @@ class BleFormatter {
         androidScanMode: AndroidScanMode.lowLatency,
       );
 
-      // 先给一个短窗口把附近的同名设备收齐，再按信号挑一台。
+      // 名字已经在过滤里做掉了，这里只是给广播一点时间。
       final waitUntil = DateTime.now().add(Duration(seconds: collectSeconds));
       while (DateTime.now().isBefore(waitUntil)) {
         await Future<void>.delayed(const Duration(milliseconds: 200));
         if (byMac.isNotEmpty) break;
       }
-      // 已经命中了就再多等 1 秒，让更近的那台也出现在列表里。
+      // 已经命中了再多等一会儿，防「同名但换了 MAC」的抖动。
       if (byMac.isNotEmpty) {
-        await Future<void>.delayed(const Duration(milliseconds: 900));
+        await Future<void>.delayed(const Duration(milliseconds: 600));
       } else {
         while (DateTime.now().isBefore(waitUntil.add(
             Duration(seconds: scanTimeoutSeconds - collectSeconds)))) {
@@ -181,17 +183,15 @@ class BleFormatter {
       }
 
       await FlutterBluePlus.stopScan();
-      await scanSub?.cancel();
+      await scanSub.cancel();
       scanSub = null;
 
       if (byMac.isEmpty) {
-        log('扫描超时：${scanTimeoutSeconds}s 内没发现「${mac.trim().isEmpty ? name : mac.trim()}」');
+        log('扫描超时：${scanTimeoutSeconds}s 内没发现「$targetName」');
         return BleFormatResult(
           ok: false,
-          message: mac.trim().isEmpty
-              ? '${scanTimeoutSeconds}s 内没扫到名为「$name」的蓝牙设备。\n'
-                  '→ 确认设备已上电、离手机不超过 1 米、手机蓝牙已打开。'
-              : '${scanTimeoutSeconds}s 内没扫到 $mac。',
+          message: '${scanTimeoutSeconds}s 内没扫到蓝牙名为「$targetName」的设备。\n'
+              '→ 确认这台设备已上电、蓝牙名就是 SM 码、离手机不超过 1 米、手机蓝牙已打开。',
           elapsedMs: sw.elapsedMilliseconds,
         );
       }
@@ -205,12 +205,12 @@ class BleFormatter {
           .toList()
         ..sort((a, b) => b.rssi.compareTo(a.rssi));
 
-      log('扫到 ${cands.length} 台候选：'
+      log('命中 ${cands.length} 个 MAC：'
           '${cands.map((c) => '${c.mac}(${c.rssi}dBm)').join(' / ')}');
 
-      final target = cands.first;
-      device = BluetoothDevice.fromId(target.mac);
-      log('选信号最强的一台：${target.mac} ${target.name} ${target.rssi}dBm');
+      final picked = cands.first;
+      device = BluetoothDevice.fromId(picked.mac);
+      log('连「$targetName」：${picked.mac} ${picked.rssi}dBm');
     } catch (e) {
       await scanSub?.cancel();
       try {
@@ -223,14 +223,8 @@ class BleFormatter {
       );
     }
 
+    // 到这里 device 一定已在 try 里赋值（没赋上就已经 return 了）。
     final dev = device;
-    if (dev == null) {
-      return BleFormatResult(
-        ok: false,
-        message: '没拿到设备句柄',
-        elapsedMs: sw.elapsedMilliseconds,
-      );
-    }
     final devMac = dev.remoteId.str;
     final devName = dev.platformName;
 

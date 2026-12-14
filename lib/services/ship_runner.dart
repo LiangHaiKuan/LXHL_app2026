@@ -261,10 +261,10 @@ class ShipRunner {
           case 6:
             // 蓝牙格式化走 BLE 直连：平台指令白名单里没有这条，
             // 实测「蓝牙格式化/格式化蓝牙/蓝牙恢复出厂」下发给平台都被拒。
-            // 协议：BLCFG1 / 发 FF55AA0014 / 等回 FF55AA001401 / 超时 65s。
+            // 每台的蓝牙名就是它的 SM 码，所以按 sn 扫就一定连对这台。
+            // 协议：发 FF55AA0014 / 等回 FF55AA001401 / 超时 65s。
             final r = await BleFormatter.format(
-              name: config.bleName,
-              mac: config.bleMac,
+              targetName: sn,
               scanTimeoutSeconds: config.bleScanTimeoutSeconds,
               timeoutSeconds: config.bleTimeoutSeconds,
               onLog: (m) => emit(i, status: StepStatus.running, detail: m),

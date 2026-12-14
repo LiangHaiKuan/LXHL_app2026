@@ -11,6 +11,8 @@ import '../debug/locator.dart';
 import '../debug/log_bus.dart';
 import '../debug/log_page.dart';
 import '../debug/log_server.dart';
+import 'changelog_page.dart';
+import 'help_page.dart';
 import 'selftest_page.dart';
 
 /// 调试页：从首页右上角「⋮ → 调试」进来。
@@ -85,6 +87,27 @@ class _DebugPageState extends State<DebugPage> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => const SelfTestPage()),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.history),
+                  title: const Text('更新记录'),
+                  subtitle: const Text('这个项目每个版本改了什么'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const ChangelogPage()),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.help_outline),
+                  title: const Text('使用说明'),
+                  subtitle: const Text('电脑端怎么连日志、连不上按什么顺序查'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const HelpPage()),
                   ),
                 ),
               ],

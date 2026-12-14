@@ -119,39 +119,32 @@ class ShipConfig {
   /// 固定 10 秒往往还没心跳，需要边等边查）。
   int recordCheckTimeoutSeconds;
 
-  /// 蓝牙格式化时要找的设备名（现场固定 BLCFG1）。
-  String bleName;
-
   /// 等「格式化完成」回包的秒数。
   ///
   /// 设备收到 FF55AA0014 后要真正擦一遍再重启，实测约 60 秒才回
   /// FF55AA001401，所以默认 65 秒；现场觉得紧可以往上调。
   int bleTimeoutSeconds;
 
-  /// 扫描同名蓝牙设备的超时秒数。
+  /// 扫描蓝牙设备的超时秒数。
+  ///
+  /// 目标设备按 **SM 码** 找（每台的蓝牙名就是它的 SM 码），
+  /// 所以不存在连错隔壁那台的问题。
   int bleScanTimeoutSeconds;
-
-  /// 指定 MAC 直连（留空 = 按名字扫，取信号最强的一台）。
-  String bleMac;
 
   ShipConfig({
     this.rssiThreshold = 20,
     this.rebootWaitSeconds = 10,
     this.recordCheckTimeoutSeconds = 90,
-    this.bleName = 'BLCFG1',
     this.bleTimeoutSeconds = 65,
     this.bleScanTimeoutSeconds = 20,
-    this.bleMac = '',
   });
 
   Map<String, dynamic> toJson() => {
         'rssiThreshold': rssiThreshold,
         'rebootWaitSeconds': rebootWaitSeconds,
         'recordCheckTimeoutSeconds': recordCheckTimeoutSeconds,
-        'bleName': bleName,
         'bleTimeoutSeconds': bleTimeoutSeconds,
         'bleScanTimeoutSeconds': bleScanTimeoutSeconds,
-        'bleMac': bleMac,
       };
 
   factory ShipConfig.fromJson(Map<String, dynamic> json) => ShipConfig(
@@ -159,11 +152,9 @@ class ShipConfig {
         rebootWaitSeconds: (json['rebootWaitSeconds'] as num?)?.toInt() ?? 10,
         recordCheckTimeoutSeconds:
             (json['recordCheckTimeoutSeconds'] as num?)?.toInt() ?? 90,
-        bleName: json['bleName']?.toString() ?? 'BLCFG1',
         bleTimeoutSeconds:
             (json['bleTimeoutSeconds'] as num?)?.toInt() ?? 65,
         bleScanTimeoutSeconds:
             (json['bleScanTimeoutSeconds'] as num?)?.toInt() ?? 20,
-        bleMac: json['bleMac']?.toString() ?? '',
       );
 }

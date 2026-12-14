@@ -120,7 +120,7 @@ class _SelfTestPageState extends State<SelfTestPage> {
       'UDP 广播',
       beaconOk,
       beaconOk
-          ? '最近一次 ${beacon!.toIso8601String()}（电脑靠它自动发现手机）'
+          ? '最近一次 ${beacon.toIso8601String()}（电脑靠它自动发现手机）'
           : '没发出去：路由器开了「AP 隔离」，或系统限制广播',
     ));
 
