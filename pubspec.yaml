@@ -49,6 +49,8 @@ dependencies:
   archive: ^3.6.1
   # 文件保存（导出 Excel 模板到下载目录）
   path_provider: ^2.1.4
+  # 调试基座（长按定位开关等小设置要落盘）
+  shared_preferences: ^2.2.2
   # 系统分享/打开文件（保存模板后提示打开）
   share_plus: ^10.0.0
   # 系统语音播报（TTS）：每台结束播报「成功/失败」、全部结束播报「全部OTA结束」
