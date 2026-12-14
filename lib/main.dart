@@ -1,22 +1,66 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'core/logger.dart';
 import 'core/platform_config.dart';
 import 'data/api_client.dart';
 import 'data/record_store.dart';
+import 'debug/debug_base.dart';
 import 'pages/c3_test_page.dart';
 import 'pages/command_page.dart';
 import 'pages/more_page.dart';
 import 'scan_input/scan_input.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  ScanInput.config.load();
-  ScanInput.codeLists.load();
-  await RecordStore.instance.load();
-  // 平台列表必须在构造 ApiClient 之前加载：ApiClient 会按它建立各个平台会话。
-  await PlatformStore.instance.load();
-  runApp(const C3App());
+/// 调试基座参数（跟 pubspec 保持一致）。
+///
+/// `lib/debug/` 是独立模块，不认识本项目的任何东西 —— 名字、版本、分支
+/// 全靠这里传进去。换项目时把 `lib/debug/` 整个文件夹拷走，只改下面几个常量。
+const String kAppId = 'c3_4g_production_tool';
+const String kAppName = 'C3-4G量产工具';
+const String kAppVersion = '1.0.0';
+
+void main() {
+  runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+
+      await DebugBase.start(
+        appId: kAppId,
+        appName: kAppName,
+        appVersion: kAppVersion,
+        branch: const String.fromEnvironment('BRANCH',
+            defaultValue: 'C3-4G量产工具'),
+        buildTag: const String.fromEnvironment('BUILD_TAG', defaultValue: '0'),
+        modeName: kReleaseMode ? 'release' : 'debug',
+        // 日志通道默认开；要给客户出「安静包」时加 --dart-define=LOG_IN_RELEASE=false
+        enabled: kDebugMode ||
+            const bool.fromEnvironment('LOG_IN_RELEASE', defaultValue: true),
+        installClickTracer: true,
+        installLocator: true,
+        // 心跳每秒一条太吵，默认关
+        // startHeartbeat: true,
+      );
+
+      L.i('BOOT', '启动 $kAppName v$kAppVersion');
+      if (DebugBase.running) {
+        L.i('NET', '日志通道就绪：${DebugBase.address}（电脑跑 tools/logview.py 就能看到）');
+      } else {
+        L.w('BOOT', '日志通道未开启');
+      }
+
+      ScanInput.config.load();
+      ScanInput.codeLists.load();
+      await RecordStore.instance.load();
+      // 平台列表必须在构造 ApiClient 之前加载：ApiClient 会按它建立各个平台会话。
+      await PlatformStore.instance.load();
+      runApp(const C3App());
+    },
+    (Object error, StackTrace stack) {
+      L.e('zone', '未捕获异常：$error\n$stack');
+    },
+  );
 }
 
 class C3App extends StatelessWidget {
