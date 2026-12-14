@@ -30,6 +30,9 @@ class _ShipPageState extends State<ShipPage> {
   final TextEditingController _bleTimeout = TextEditingController(text: '65');
   final TextEditingController _bleScan = TextEditingController(text: '20');
 
+  /// 是否等「格式化完成」回包。不勾 = 发完指令直接下一台（省 60s+/台）。
+  bool _bleWaitReply = true;
+
   late final BatchQueueController _queue;
 
   @override
@@ -81,6 +84,7 @@ class _ShipPageState extends State<ShipPage> {
       _recordTimeout.text = p.getString('ship_record_timeout') ?? '90';
       _bleTimeout.text = p.getString('ship_ble_timeout') ?? '65';
       _bleScan.text = p.getString('ship_ble_scan') ?? '20';
+      _bleWaitReply = p.getBool('ship_ble_wait_reply') ?? true;
     });
   }
 
@@ -91,6 +95,7 @@ class _ShipPageState extends State<ShipPage> {
     await p.setString('ship_record_timeout', _recordTimeout.text);
     await p.setString('ship_ble_timeout', _bleTimeout.text);
     await p.setString('ship_ble_scan', _bleScan.text);
+    await p.setBool('ship_ble_wait_reply', _bleWaitReply);
   }
 
   ShipConfig _config() => ShipConfig(
@@ -103,6 +108,7 @@ class _ShipPageState extends State<ShipPage> {
             (int.tryParse(_bleTimeout.text.trim()) ?? 65).clamp(10, 300),
         bleScanTimeoutSeconds:
             (int.tryParse(_bleScan.text.trim()) ?? 20).clamp(5, 120),
+        bleWaitReply: _bleWaitReply,
       );
 
   Future<void> _scan() async {
@@ -232,6 +238,24 @@ class _ShipPageState extends State<ShipPage> {
                 ),
               ),
               const SizedBox(height: 8),
+              SwitchListTile(
+                value: _bleWaitReply,
+                onChanged: _queue.running
+                    ? null
+                    : (v) => setState(() => _bleWaitReply = v),
+                dense: true,
+                contentPadding: const EdgeInsets.zero,
+                title: const Text('等待格式化回包（FF55AA001401）'),
+                subtitle: Text(
+                  _bleWaitReply
+                      ? '勾上：一直等到回包或超时（最多 ${_bleTimeout.text.trim().isEmpty ? '65' : _bleTimeout.text.trim()} 秒），'
+                          '拿到回包才算这台过。设备约 60s 才格式化完，20 台会很慢。'
+                      : '不勾：发出 FF55AA0014 就断开、直接跑下一台，'
+                          '每台省 60s+，但这一步只证明「指令已发出」。',
+                  style: const TextStyle(fontSize: 12, height: 1.5),
+                ),
+              ),
+              const SizedBox(height: 8),
               _numField(_bleTimeout, '等格式化完成回包秒数（默认65，设备约60s完成重启）'),
               const SizedBox(height: 8),
               _numField(_bleScan, '扫蓝牙设备超时秒数（默认20）'),
@@ -274,11 +298,14 @@ class _ShipPageState extends State<ShipPage> {
             '3. 重启后设备要先联网再上报 002 心跳，10 秒往往不够，\n'
             '   「检查是否在录音」会自动边等边查，最多等 90 秒。\n'
             '4. 蓝牙格式化走 BLE 直连（平台指令白名单里没有这条）：\n'
-            '   按 SM 码扫蓝牙 → 连上 → 订阅 6e400003 → 发 FF55AA0014\n'
-            '   → 等回包 FF55AA001401（最多 65 秒，设备约 60 秒格式化完并重启）。\n'
-            '5. 蓝牙名就是 SM 码，所以 20 台一起通电也不会连错；\n'
+            '   按 SM 码扫蓝牙 → 连上 → 订阅 6e400003 → 发 FF55AA0014。\n'
+            '5. 「等待格式化回包」勾上：等 FF55AA001401（最多 65 秒，设备约 60 秒'
+            '格式化完并重启），拿到才算这台过，20 台会很慢。\n'
+            '   不勾：发完指令就断开、直接下一台，每台省 60 秒以上，'
+            '但这一步只证明指令发出去了。\n'
+            '6. 蓝牙名就是 SM 码，所以 20 台一起通电也不会连错；\n'
             '   扫不到多半是设备没上电 / 离太远 / 手机蓝牙没开。\n'
-            '6. 第一次用会弹蓝牙权限，选「允许」；拒绝过要到系统设置里手动打开。',
+            '7. 第一次用会弹蓝牙权限，选「允许」；拒绝过要到系统设置里手动打开。',
             style: TextStyle(fontSize: 13, height: 1.6),
           ),
         ),

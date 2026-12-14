@@ -263,18 +263,23 @@ class ShipRunner {
             // 实测「蓝牙格式化/格式化蓝牙/蓝牙恢复出厂」下发给平台都被拒。
             // 每台的蓝牙名就是它的 SM 码，所以按 sn 扫就一定连对这台。
             // 协议：发 FF55AA0014 / 等回 FF55AA001401 / 超时 65s。
+            // 「等待回包」没勾时：发完就走，不等那 60 多秒。
             final r = await BleFormatter.format(
               targetName: sn,
               scanTimeoutSeconds: config.bleScanTimeoutSeconds,
               timeoutSeconds: config.bleTimeoutSeconds,
+              waitReply: config.bleWaitReply,
               onLog: (m) => emit(i, status: StepStatus.running, detail: m),
             );
             bleResult = r;
             if (r.ok) {
               emit(i,
                   status: StepStatus.pass,
-                  detail: '格式化完成 | ${r.mac} | 回包 ${r.replyHex} | '
-                      '用了 ${(r.elapsedMs / 1000).toStringAsFixed(1)}s');
+                  detail: r.waitedReply
+                      ? '格式化完成 | ${r.mac} | 回包 ${r.replyHex} | '
+                          '用了 ${(r.elapsedMs / 1000).toStringAsFixed(1)}s'
+                      : '指令已下发（不等回包）| ${r.mac} | '
+                          '用了 ${(r.elapsedMs / 1000).toStringAsFixed(1)}s');
             } else {
               emit(i, status: StepStatus.fail, detail: r.message);
               failed = true;
@@ -300,7 +305,7 @@ class ShipRunner {
     final summary = passed
         ? 'PASS | 开机录音已生效 | 录音状态 ${recordStatus == 1 ? '在录' : recordStatus} | '
             '信号 ${device?.signalLabel ?? '-'}'
-            '${bleResult == null ? '' : ' | 格式化完成'}'
+            '${bleResult == null ? '' : (bleResult.waitedReply ? ' | 格式化完成' : ' | 格式化指令已下发')}'
         : 'FAIL | $failReason';
     final detail = StringBuffer()
       ..writeln('固件 ${device?.firmware ?? '-'} | 电量 ${device?.remainPower ?? '-'}% | '
@@ -308,9 +313,9 @@ class ShipRunner {
       ..writeln('recordStatus=$recordStatus（1=录音中，0=未录音）');
     final ble = bleResult;
     if (ble != null) {
-      detail.writeln('蓝牙格式化：${ble.ok ? '通过' : '失败'} | '
+      detail.writeln('蓝牙格式化：${ble.ok ? (ble.waitedReply ? '通过' : '已下发') : '失败'} | '
           '${ble.mac.isEmpty ? '-' : ble.mac} | '
-          '回包 ${ble.replyHex.isEmpty ? '-' : ble.replyHex} | '
+          '回包 ${ble.replyHex.isEmpty ? (ble.waitedReply ? '-' : '未等回包') : ble.replyHex} | '
           '用时 ${(ble.elapsedMs / 1000).toStringAsFixed(1)}s');
     }
 

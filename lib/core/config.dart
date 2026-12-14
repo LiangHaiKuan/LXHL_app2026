@@ -131,12 +131,20 @@ class ShipConfig {
   /// 所以不存在连错隔壁那台的问题。
   int bleScanTimeoutSeconds;
 
+  /// 是否等「格式化完成」回包（FF55AA001401）。
+  ///
+  /// - `true`（默认）：一直等到回包或超时，等到了才算这台过。
+  /// - `false`：发出 FF55AA0014 就断开、直接跑下一台，单台省 60s+，
+  ///   20 台批量时差别巨大；代价是这一步只证明「指令已发出」。
+  bool bleWaitReply;
+
   ShipConfig({
     this.rssiThreshold = 20,
     this.rebootWaitSeconds = 10,
     this.recordCheckTimeoutSeconds = 90,
     this.bleTimeoutSeconds = 65,
     this.bleScanTimeoutSeconds = 20,
+    this.bleWaitReply = true,
   });
 
   Map<String, dynamic> toJson() => {
@@ -145,6 +153,7 @@ class ShipConfig {
         'recordCheckTimeoutSeconds': recordCheckTimeoutSeconds,
         'bleTimeoutSeconds': bleTimeoutSeconds,
         'bleScanTimeoutSeconds': bleScanTimeoutSeconds,
+        'bleWaitReply': bleWaitReply,
       };
 
   factory ShipConfig.fromJson(Map<String, dynamic> json) => ShipConfig(
@@ -156,5 +165,6 @@ class ShipConfig {
             (json['bleTimeoutSeconds'] as num?)?.toInt() ?? 65,
         bleScanTimeoutSeconds:
             (json['bleScanTimeoutSeconds'] as num?)?.toInt() ?? 20,
+        bleWaitReply: json['bleWaitReply'] as bool? ?? true,
       );
 }

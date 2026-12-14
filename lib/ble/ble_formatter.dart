@@ -15,10 +15,14 @@ class BleFormatResult {
     this.name = '',
     this.replyHex = '',
     this.elapsedMs = 0,
+    this.waitedReply = true,
   });
 
-  /// 是否收到「格式化完成」回包。
+  /// 是否收到「格式化完成」回包（不等回包时只要下发成功就为 true）。
   final bool ok;
+
+  /// 本次有没有真的等回包。false = 发完就走，ok 只代表「指令已发出」。
+  final bool waitedReply;
 
   /// 给人看的一句话结论（成功/失败原因）。
   final String message;
@@ -66,8 +70,13 @@ class BleCandidate {
 ///   · 发 `FF55AA0014`，等回包包含 `FF55AA001401`，超时 65 秒
 ///     （设备要花约 60 秒完成格式化并重启，重启完才回这条）。
 ///
-/// 判定只有一条：**65 秒内收到 FF55AA001401 = 成功**。
-/// 设备重启会断链，断开本身不算失败（回包已经拿到了）。
+/// 判定：
+///   · `waitReply = true`（默认，勾选「等待回包」）：**超时内收到
+///     FF55AA001401 = 成功**，拿不到算失败。设备重启会断链，断开本身
+///     不算失败（回包已经拿到了）。
+///   · `waitReply = false`（不勾选）：下令即通过，不断链不等待，
+///     单台可省 60s+，20 台批量时非常明显。代价是「格式化到底成没成」
+///     不再由这一步确认。
 class BleFormatter {
   BleFormatter._();
 
@@ -95,6 +104,7 @@ class BleFormatter {
     required String targetName,
     int scanTimeoutSeconds = 20,
     int timeoutSeconds = 65,
+    bool waitReply = true,
     String commandHex = defaultCommandHex,
     String expectReplyHex = defaultReplyHex,
     void Function(String message)? onLog,
@@ -267,33 +277,37 @@ class BleFormatter {
           elapsedMs: sw.elapsedMilliseconds,
         );
       }
-      if (notifyChar == null) {
+      if (notifyChar == null && waitReply) {
         return BleFormatResult(
           ok: false,
           mac: devMac,
           name: devName,
-          message: '服务 $serviceUuid 下没有通知特征 $notifyUuid，收不到格式化回包',
+          message: '服务 $serviceUuid 下没有通知特征 $notifyUuid，收不到格式化回包\n'
+              '→ 不想等回包的话，把「等待格式化回包」的勾去掉再跑。',
           elapsedMs: sw.elapsedMilliseconds,
         );
       }
-      log('特征就位：写=${writeChar.uuid.str} 通知=${notifyChar.uuid.str}');
+      log('特征就位：写=${writeChar.uuid.str} '
+          '通知=${notifyChar?.uuid.str ?? '（不需要）'}');
 
-      // ---- 4. 订阅通知 ----
-      await notifyChar.setNotifyValue(true);
-      notifySub = notifyChar.onValueReceived.listen((data) {
-        if (data.isEmpty) return;
-        rx.addAll(data);
-        final hex = compactHex(rx);
-        L.d('BLE', '收包 ${data.length}B：${spacedHex(data)}');
-        if (!replied && hex.contains(wantReply)) {
-          replied = true;
-        }
-      });
-      // onValueReceived 是 BehaviorSubject，订阅瞬间会回放上一包旧数据，
-      // 丢掉它，避免把上次的残留当成本次结果。
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-      rx.clear();
-      log('已订阅通知，准备下发格式化指令');
+      // ---- 4. 订阅通知（只在要等回包时做）----
+      if (waitReply && notifyChar != null) {
+        await notifyChar.setNotifyValue(true);
+        notifySub = notifyChar.onValueReceived.listen((data) {
+          if (data.isEmpty) return;
+          rx.addAll(data);
+          final hex = compactHex(rx);
+          L.d('BLE', '收包 ${data.length}B：${spacedHex(data)}');
+          if (!replied && hex.contains(wantReply)) {
+            replied = true;
+          }
+        });
+        // onValueReceived 是 BehaviorSubject，订阅瞬间会回放上一包旧数据，
+        // 丢掉它，避免把上次的残留当成本次结果。
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        rx.clear();
+        log('已订阅通知，准备下发格式化指令');
+      }
 
       // ---- 5. 下发 ----
       final sendHex = spacedHex(wantCommand);
@@ -309,7 +323,22 @@ class BleFormatter {
         );
       }
 
-      // ---- 6. 等回包（默认 65 秒）----
+      // ---- 6. 等回包（勾选时）/ 发完即走（不勾选）----
+      if (!waitReply) {
+        // 写操作本身已经带响应返回，指令确认到了对端；留一点时间让它收完包再断。
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        log('未勾选「等待回包」，指令已下发，直接进下一台'
+            '（用时 ${sw.elapsedMilliseconds}ms）');
+        return BleFormatResult(
+          ok: true,
+          mac: devMac,
+          name: devName,
+          message: '已下发格式化指令 $sendHex（不等回包，直接下一台）',
+          elapsedMs: sw.elapsedMilliseconds,
+          waitedReply: false,
+        );
+      }
+
       connSub = dev.connectionState.listen((state) {
         if (state == BluetoothConnectionState.disconnected && !replied) {
           L.w('BLE', '等待回包期间连接断开（设备重启属正常，但还没收到回包）');
