@@ -163,12 +163,12 @@ class PlatformSession {
     final attempts = method == 'GET' ? 3 : 1;
 
     for (var attempt = 1; attempt <= attempts; attempt++) {
-      final request = http.Request(method, uri);
-      request.headers.addAll(headers(visitTenantId: visitTenantId));
-      if (body != null) request.body = jsonEncode(body);
+      final httpRequest = http.Request(method, uri);
+      httpRequest.headers.addAll(headers(visitTenantId: visitTenantId));
+      if (body != null) httpRequest.body = jsonEncode(body);
       try {
         final streamed =
-            await httpClient.send(request).timeout(const Duration(seconds: 20));
+            await httpClient.send(httpRequest).timeout(const Duration(seconds: 20));
         final response = await http.Response.fromStream(streamed);
         if (response.statusCode >= 500) {
           if (attempt < attempts) {
