@@ -86,7 +86,7 @@ class ShipRunner {
           case 0:
             device = await api.queryDevice(sn);
             final age = device.heartbeatAgeMinutes;
-            if (device.heartbeat['onlineStatus'] == 2) {
+            if (device.heartbeat[PlatformField.onlineStatus] == OnlineStatus.never) {
               emit(i,
                   status: StepStatus.fail,
                   detail: '平台标记该设备离线（onlineStatus=2），请检查设备电源与 4G 网络');

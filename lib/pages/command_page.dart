@@ -174,7 +174,7 @@ class _CommandPageState extends State<CommandPage> {
           'deviceNo': device.deviceNo,
           'tenantId': device.tenantId,
           '平台': usedPlatform,
-          'dataType': device.rawPayload['dataType']?.toString() ?? '',
+          'dataType': device.dataType,
           '4g_rssi': device.rssi,
           'deviceVer': device.firmware,
         };

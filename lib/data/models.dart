@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../api/fields.dart';
+
 class DeviceInfo {
   final String sn;
   final int deviceId;
@@ -56,25 +58,31 @@ class DeviceInfo {
   /// 没有正负号，直接用，不要再取负。
   String get signalLabel => hasSignal ? '$rssi/31' : '无';
 
-  String get imei => rawPayload['4g_imei']?.toString() ?? '';
-  String get iccid => rawPayload['4g_iccid']?.toString() ?? '';
-  String get modemVersion => rawPayload['4g_version']?.toString() ?? '';
-  int get remainPower => (rawPayload['remainPower'] as num?)?.toInt() ?? -1;
-  int get recordStatus => (rawPayload['recordStatus'] as num?)?.toInt() ?? -1;
+  String get imei => rawPayload[PlatformField.imei]?.toString() ?? '';
+  String get iccid => rawPayload[PlatformField.iccid]?.toString() ?? '';
+  String get modemVersion => rawPayload[PlatformField.modemVersion]?.toString() ?? '';
+
+  /// 心跳类型（`001` 精简 / `002` 全量）。
+  String get dataType => rawPayload[PlatformField.dataType]?.toString() ?? '';
+
+  int get remainPower =>
+      PlatformReader.asIntOr(rawPayload[PlatformField.remainPower], -1);
+  int get recordStatus =>
+      PlatformReader.asIntOr(rawPayload[PlatformField.recordStatus], RecordStatus.unknown);
 
   bool get online {
-    final fromHeartbeat = heartbeat['onlineStatus'];
-    if (fromHeartbeat != null) return fromHeartbeat == 1;
+    final fromHeartbeat = heartbeat[PlatformField.onlineStatus];
+    if (fromHeartbeat != null) return fromHeartbeat == OnlineStatus.online;
     // 心跳表还没记录（新机刚注册）时退回台账；台账的 onlineStatus 会滞后，
     // 真正的在线判定靠下面的心跳新鲜度。
-    return ledger['onlineStatus'] == 1;
+    return ledger[PlatformField.onlineStatus] == OnlineStatus.online;
   }
 
   /// 最新一条心跳的毫秒时间戳（服务器时间）。心跳表为空时退回台账的 lastHeartbeatTime。
   int get heartbeatAtMs {
-    final ts = (heartbeat['createTime'] as num?)?.toInt() ?? 0;
+    final ts = PlatformReader.asInt(heartbeat[PlatformField.createTime]) ?? 0;
     if (ts > 0) return ts;
-    final text = ledger['lastHeartbeatTime']?.toString() ?? '';
+    final text = ledger[PlatformField.lastHeartbeatTime]?.toString() ?? '';
     final parsed = DateTime.tryParse(text);
     return parsed?.millisecondsSinceEpoch ?? 0;
   }
@@ -97,14 +105,14 @@ class DeviceInfo {
   /// 20 就是 20，越大越好。优先取心跳 rawPayload，取不到用台账
   /// lastStatusJson 兜底；两处都没有返回 null（区别于真实的 0 档）。
   int? get rssiValue {
-    final fromHeartbeat = (rawPayload['4g_rssi'] as num?)?.toInt();
+    final fromHeartbeat = PlatformReader.asInt(rawPayload[PlatformField.rssi]);
     if (fromHeartbeat != null) return fromHeartbeat;
-    final status = ledger['lastStatusJson']?.toString() ?? '';
+    final status = ledger[PlatformField.lastStatusJson]?.toString() ?? '';
     if (status.isNotEmpty) {
       try {
         final json = jsonDecode(status);
         if (json is Map) {
-          final v = (json['4g_rssi'] as num?)?.toInt();
+          final v = PlatformReader.asInt(json[PlatformField.rssi]);
           if (v != null) return v;
         }
       } catch (_) {}
@@ -118,15 +126,17 @@ class DeviceInfo {
   int get rssi => rssiValue ?? 0;
 
   String get firmware {
-    final fromHeartbeat = rawPayload['deviceVer']?.toString() ?? '';
+    final fromHeartbeat = rawPayload[PlatformField.firmware]?.toString() ?? '';
     if (fromHeartbeat.isNotEmpty) return fromHeartbeat;
-    return ledger['firmwareVersion']?.toString() ?? '';
+    return ledger[PlatformField.firmwareVersion]?.toString() ?? '';
   }
 
   /// 电量百分比，未知返回 -1。
-  int get batteryPercent => (ledger['batteryPercent'] as num?)?.toInt() ?? -1;
+  int get batteryPercent =>
+      PlatformReader.asIntOr(ledger[PlatformField.batteryPercent], -1);
 
-  String get chargeStatus => ledger['chargeStatus']?.toString() ?? '';
+  String get chargeStatus =>
+      ledger[PlatformField.chargeStatus]?.toString() ?? '';
 }
 
 class RecordingInfo {
@@ -167,18 +177,18 @@ class RecordingInfo {
   }
 
   factory RecordingInfo.fromJson(Map<String, dynamic> json) {
-    final sec = (json['durationSec'] as num?)?.toInt() ??
-        (((json['durationMs'] as num?)?.toInt() ?? 0) ~/ 1000);
+    final sec = PlatformReader.asInt(json[PlatformField.durationSec]) ??
+        ((PlatformReader.asInt(json[PlatformField.durationMs]) ?? 0) ~/ 1000);
     return RecordingInfo(
-      id: (json['id'] as num).toInt(),
-      sn: json['sn']?.toString() ?? '',
-      fileName: json['fileName']?.toString() ?? '',
-      sampleRate: (json['sampleRate'] as num?)?.toInt() ?? 0,
-      createTime: (json['createTime'] as num?)?.toInt() ?? 0,
-      uploadTime: (json['uploadTime'] as num?)?.toInt() ?? 0,
+      id: PlatformReader.asIntOr(json[PlatformField.id], 0),
+      sn: json[PlatformField.sn]?.toString() ?? '',
+      fileName: json[PlatformField.fileName]?.toString() ?? '',
+      sampleRate: PlatformReader.asIntOr(json[PlatformField.sampleRate], 0),
+      createTime: PlatformReader.asIntOr(json[PlatformField.createTime], 0),
+      uploadTime: PlatformReader.asIntOr(json[PlatformField.uploadTime], 0),
       durationSec: sec,
-      startTime: (json['startTime'] as num?)?.toInt() ?? 0,
-      endTime: (json['endTime'] as num?)?.toInt() ?? 0,
+      startTime: PlatformReader.asIntOr(json[PlatformField.startTime], 0),
+      endTime: PlatformReader.asIntOr(json[PlatformField.endTime], 0),
     );
   }
 }
@@ -242,16 +252,20 @@ class CommandAck {
     return r.isNotEmpty && !r.contains('成功');
   }
 
-  bool get success => status == 3 && !_hasFailText;
-  bool get failed => (status == 2 || status == 4 || _hasFailText) && !success;
+  bool get success => status == AckStatus.success && !_hasFailText;
+  bool get failed =>
+      (status == AckStatus.failed ||
+          status == AckStatus.timeout ||
+          _hasFailText) &&
+      !success;
   bool get settled => success || failed;
 
   factory CommandAck.fromJson(Map<String, dynamic> json) => CommandAck(
-        id: (json['id'] as num?)?.toInt() ?? 0,
-        command: json['command']?.toString() ?? '',
-        status: (json['status'] as num?)?.toInt() ?? 0,
-        failReason: json['failReason']?.toString(),
-        createTime: (json['createTime'] as num?)?.toInt() ?? 0,
+        id: PlatformReader.asIntOr(json[PlatformField.id], 0),
+        command: json[PlatformField.command]?.toString() ?? '',
+        status: PlatformReader.asIntOr(json[PlatformField.status], 0),
+        failReason: json[PlatformField.failReason]?.toString(),
+        createTime: PlatformReader.asIntOr(json[PlatformField.createTime], 0),
       );
 }
 

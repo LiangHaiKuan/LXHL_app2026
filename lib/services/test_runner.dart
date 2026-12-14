@@ -126,7 +126,8 @@ class TestRunner {
             device = await api.queryDevice(sn);
             heartbeat = Map<String, dynamic>.from(device.rawPayload);
             final age = device.heartbeatAgeMinutes;
-            final platformOffline = device.heartbeat['onlineStatus'] == 2;
+            final platformOffline =
+                device.heartbeat[PlatformField.onlineStatus] == OnlineStatus.never;
             if (platformOffline) {
               emit(i, status: StepStatus.fail,
                   detail: '平台标记该设备离线（onlineStatus=2），请检查设备电源与 4G 网络');
