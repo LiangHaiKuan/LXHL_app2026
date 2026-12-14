@@ -17,6 +17,8 @@ dependencies:
   permission_handler: ^11.3.1
   # 文档目录：数据记录、蓝牙参数持久化
   path_provider: ^2.1.4
+  # 调试基座（长按定位开关等小设置要落盘）
+  shared_preferences: ^2.2.2
   # 下发期间保持屏幕常亮
   wakelock_plus: ^1.2.8
   # CSV 导出后走系统分享
