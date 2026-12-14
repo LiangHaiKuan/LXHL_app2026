@@ -312,7 +312,7 @@ class AgingRunner {
                 } else {
                   keepAudio = f;
                 }
-                onAudioReady?.call(keepAudio!.path, keepCaption);
+                onAudioReady?.call(keepAudio.path, keepCaption);
               } else {
                 for (final x in [clip, f]) {
                   if (await x.exists()) {
