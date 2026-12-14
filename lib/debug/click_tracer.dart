@@ -25,8 +25,9 @@ class ClickTracer {
 
   static final ClickTracer instance = ClickTracer._();
 
-  /// 关掉它就能安静（调试页有开关）。
-  bool enabled = true;
+  /// 默认关闭：不想一上来就被点击日志刷屏。
+  /// 需要时到「调试」页把「点击日志」开关打开即可，钩子一直装着，打开就生效。
+  bool enabled = false;
 
   bool _installed = false;
 
@@ -40,7 +41,9 @@ class ClickTracer {
     if (_installed) return;
     _installed = true;
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
-    L.i('CLICK', '点击追踪已启用：每点一下都会打一行 T/CLICK');
+    L.i('CLICK', enabled
+        ? '点击追踪已就绪并启用：每点一下都会打一行 T/CLICK'
+        : '点击追踪已就绪（默认关闭，调试页开关可打开）');
   }
 
   void _onPointer(PointerEvent e) {

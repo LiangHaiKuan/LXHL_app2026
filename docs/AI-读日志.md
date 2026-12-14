@@ -4,6 +4,26 @@
 
 ---
 
+## 零、最快入口：日志接口（推荐）
+
+不用手动找文件、拖文件。一条命令直接拿到分析好的结果：
+
+```bash
+python lhklog/cli.py              # 概况 + 问题崩溃 + 操作轨迹，直接读 stdout
+python lhklog/cli.py --errors     # 只看错误和崩溃
+python lhklog/cli.py --tail 200   # 附最近 200 行原文
+python lhklog/cli.py --fresh 20   # 先抓 20 秒新日志再分析
+python lhklog/cli.py --json       # 结构化，给程序解析
+```
+
+不想开命令行就**双击仓库根目录的 `看日志摘要.bat`**，出的是同一份结果；
+把某个 `.log` 拖到它身上就只看那一个文件。
+
+Python 里也可以 `from lhklog import analyze, capture` 直接调函数。
+下面的「三种方式」是底层的原始做法，接口就是把它们封起来了，两者数据源完全相同。
+
+---
+
 ## 一、只有一个固定路径
 
 ```

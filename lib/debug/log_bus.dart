@@ -166,8 +166,12 @@ class L {
 
 /// 把 Flutter/Dart 的默认出口全部接到 [LogBus]。
 ///
-/// 必须在 `runApp` 之前调用一次。
+/// 必须在 `runApp` 之前调用一次。**重复调用是安全的**（第二次直接返回），
+/// 否则 `debugPrint` 会被一层层套娃，同一条日志打两遍。
 void installGlobalCapture() {
+  if (_captureInstalled) return;
+  _captureInstalled = true;
+
   // 1) debugPrint —— 包括框架自己的 debug 输出
   final DebugPrintCallback original = debugPrint;
   debugPrint = (String? message, {int? wrapWidth}) {
@@ -194,3 +198,6 @@ void installGlobalCapture() {
     return true; // 记完就别让 App 直接闪退
   };
 }
+
+/// [installGlobalCapture] 是否已经装过（防重复套娃）。
+bool _captureInstalled = false;

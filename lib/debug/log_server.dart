@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import '../core/env.dart';
+import 'debug_config.dart';
 import 'log_bus.dart';
 
 /// 日志服务：**手机当服务端，电脑连进来收日志**。
@@ -23,6 +23,9 @@ class LogServer {
 
   static final LogServer instance = LogServer._();
 
+  /// 模块自己的配置，跟宿主项目无关。
+  DebugConfig get _cfg => DebugConfig.current;
+
   ServerSocket? _server;
   RawDatagramSocket? _udp;
   Timer? _beaconTimer;
@@ -34,7 +37,7 @@ class LogServer {
   String? _ip;
   DateTime? _beaconAt;
   int _beaconCount = 0;
-  int _port = Env.logPortBase;
+  int _port = DebugConfig.current.logPortBase;
 
   bool get running => _server != null;
   int get port => _port;
@@ -52,8 +55,8 @@ class LogServer {
 
     // 端口不写死：从基准往上找第一个能用的，找到哪个广播哪个
     Object? lastErr;
-    for (int i = 0; i < Env.logPortCount; i++) {
-      final int p = Env.logPortBase + i;
+    for (int i = 0; i < _cfg.logPortCount; i++) {
+      final int p = _cfg.logPortBase + i;
       try {
         _server = await ServerSocket.bind(
           InternetAddress.anyIPv4,
@@ -62,7 +65,7 @@ class LogServer {
         );
         _port = p;
         if (i > 0) {
-          L.w('NET', '端口 ${Env.logPortBase} 被占用，自动改用 $p（电脑端会跟着走）');
+          L.w('NET', '端口 ${_cfg.logPortBase} 被占用，自动改用 $p（电脑端会跟着走）');
         }
         break;
       } catch (e) {
@@ -72,7 +75,7 @@ class LogServer {
     if (_server == null) {
       L.e(
         'NET',
-        '端口 ${Env.logPortBase}~${Env.logPortBase + Env.logPortCount - 1} '
+        '端口 ${_cfg.logPortBase}~${_cfg.logPortBase + _cfg.logPortCount - 1} '
         '全部绑定失败（被别的程序占满了？）：$lastErr',
       );
       return;
@@ -126,13 +129,13 @@ class LogServer {
     // 1) 先发「我是谁」+ 历史，这样电脑一连上就能看到崩溃前的现场
     try {
       final String info = jsonEncode(<String, Object?>{
-        'app': Env.appId,
-        'name': Env.displayName,
-        'ver': Env.version,
-        'build': Env.buildTag,
-        'branch': Env.branch,
-        'mode': Env.modeName,
-        'dev': Env.deviceName,
+        'app': _cfg.appId,
+        'name': _cfg.appName,
+        'ver': _cfg.appVersion,
+        'build': _cfg.buildTag,
+        'branch': _cfg.branch,
+        'mode': _cfg.modeName,
+        'dev': _cfg.deviceLabel,
         'ip': _ip,
         'port': _port,
       });
@@ -221,7 +224,7 @@ class LogServer {
       final List<String> p = ip.split('.');
       if (p.length == 4) add('${p[0]}.${p[1]}.${p[2]}.255');
     }
-    for (final String h in Env.beaconHosts) {
+    for (final String h in _cfg.beaconHosts) {
       add(h);
     }
     return out;
@@ -244,12 +247,12 @@ class LogServer {
       if (udp == null) return;
       final List<int> payload = utf8.encode(jsonEncode(<String, Object?>{
         'magic': 'LHKLOG1',
-        'app': Env.appId,
-        'name': Env.displayName,
-        'ver': Env.version,
-        'build': Env.buildTag,
-        'branch': Env.branch,
-        'dev': Env.deviceName,
+        'app': _cfg.appId,
+        'name': _cfg.appName,
+        'ver': _cfg.appVersion,
+        'build': _cfg.buildTag,
+        'branch': _cfg.branch,
+        'dev': _cfg.deviceLabel,
         'ip': _ip,
         'port': _port,
         'seq': _beaconCount + 1,
@@ -257,7 +260,7 @@ class LogServer {
       bool any = false;
       for (final InternetAddress t in targets) {
         try {
-          udp.send(payload, t, Env.beaconPort);
+          udp.send(payload, t, _cfg.beaconPort);
           any = true;
         } catch (_) {
           // 单个目标失败不算错
