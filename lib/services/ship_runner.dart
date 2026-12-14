@@ -1,3 +1,4 @@
+import '../ble/ble_formatter.dart';
 import '../core/config.dart';
 import '../core/logger.dart';
 import '../data/api_client.dart';
@@ -15,7 +16,7 @@ import 'test_runner.dart';
 ///   3 等待重启（默认 10 秒，可配）
 ///   4 检查是否在录音（轮询 002 心跳里的 recordStatus）
 ///   5 4G 信号强度
-///   6 下发蓝牙格式化指令（待接入，暂不判定）
+///   6 下发蓝牙格式化指令（BLE 直连，等 FF55AA001401 回包）
 class ShipRunner {
   ShipRunner({
     required this.api,
@@ -39,7 +40,7 @@ class ShipRunner {
     '下发蓝牙格式化指令',
   ];
 
-  /// 蓝牙那一步：接口还没定义，**不参与 PASS/FAIL 判定**。
+  /// 蓝牙格式化那一步的下标。
   static const int bluetoothStepIndex = 6;
 
   Future<BatchItemResult> run({
@@ -70,6 +71,7 @@ class ShipRunner {
     String failReason = '';
     DeviceInfo? device;
     var recordStatus = -1;
+    BleFormatResult? bleResult;
 
     for (var i = 0; i < states.length; i++) {
       if (failed) {
@@ -257,12 +259,27 @@ class ShipRunner {
             }
             break;
           case 6:
-            // 占坑：蓝牙格式化要走 BLE 直连（平台指令白名单里没有这条，
-            // 实测「蓝牙格式化/格式化蓝牙/蓝牙恢复出厂」下发给平台都被拒）。
-            // 协议定了之后在这里接 BleService.format(sn)。
-            emit(i,
-                status: StepStatus.skipped,
-                detail: '待接入：蓝牙格式化指令还没定义，本步暂不判定');
+            // 蓝牙格式化走 BLE 直连：平台指令白名单里没有这条，
+            // 实测「蓝牙格式化/格式化蓝牙/蓝牙恢复出厂」下发给平台都被拒。
+            // 协议：BLCFG1 / 发 FF55AA0014 / 等回 FF55AA001401 / 超时 65s。
+            final r = await BleFormatter.format(
+              name: config.bleName,
+              mac: config.bleMac,
+              scanTimeoutSeconds: config.bleScanTimeoutSeconds,
+              timeoutSeconds: config.bleTimeoutSeconds,
+              onLog: (m) => emit(i, status: StepStatus.running, detail: m),
+            );
+            bleResult = r;
+            if (r.ok) {
+              emit(i,
+                  status: StepStatus.pass,
+                  detail: '格式化完成 | ${r.mac} | 回包 ${r.replyHex} | '
+                      '用了 ${(r.elapsedMs / 1000).toStringAsFixed(1)}s');
+            } else {
+              emit(i, status: StepStatus.fail, detail: r.message);
+              failed = true;
+              failReason = '蓝牙格式化失败：${r.message.split('\n').first}';
+            }
             break;
         }
       } catch (e) {
@@ -273,24 +290,29 @@ class ShipRunner {
       }
     }
 
-    // 蓝牙那一步不参与判定（它现在只是占位）。
-    final judged = <int>[
-      for (var i = 0; i < states.length; i++)
-        if (i != bluetoothStepIndex) i,
-    ];
+    // 蓝牙那一步现在参与判定（回包 FF55AA001401 才算过），
+    // 未勾选时按「跳过」处理，不影响 PASS。
     final passed = !failed &&
-        judged
-            .where((i) => states[i].enabled)
-            .every((i) => states[i].status == StepStatus.pass);
+        states
+            .where((s) => s.enabled)
+            .every((s) => s.status == StepStatus.pass);
 
     final summary = passed
         ? 'PASS | 开机录音已生效 | 录音状态 ${recordStatus == 1 ? '在录' : recordStatus} | '
             '信号 ${device?.signalLabel ?? '-'}'
+            '${bleResult == null ? '' : ' | 格式化完成'}'
         : 'FAIL | $failReason';
     final detail = StringBuffer()
       ..writeln('固件 ${device?.firmware ?? '-'} | 电量 ${device?.remainPower ?? '-'}% | '
           'IMEI ${device?.imei ?? '-'}')
       ..writeln('recordStatus=$recordStatus（1=录音中，0=未录音）');
+    final ble = bleResult;
+    if (ble != null) {
+      detail.writeln('蓝牙格式化：${ble.ok ? '通过' : '失败'} | '
+          '${ble.mac.isEmpty ? '-' : ble.mac} | '
+          '回包 ${ble.replyHex.isEmpty ? '-' : ble.replyHex} | '
+          '用时 ${(ble.elapsedMs / 1000).toStringAsFixed(1)}s');
+    }
 
     onLog(passed ? '发货整备 $sn 通过' : '发货整备 $sn 失败：$failReason');
     return BatchItemResult(

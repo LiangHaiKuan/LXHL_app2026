@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'core/app_info.dart';
-import 'core/logger.dart';
 import 'core/platform_config.dart';
 import 'data/api_client.dart';
 import 'data/record_store.dart';
@@ -12,6 +11,7 @@ import 'debug/debug_base.dart';
 import 'pages/aging_page.dart';
 import 'pages/c3_test_page.dart';
 import 'pages/command_page.dart';
+import 'pages/debug_page.dart';
 import 'pages/more_page.dart';
 import 'pages/ship_page.dart';
 import 'scan_input/scan_input.dart';
@@ -46,7 +46,7 @@ void main() {
 
       L.i('BOOT', '启动 $kAppName v$kAppVersion');
       if (DebugBase.running) {
-        L.i('NET', '日志通道就绪：${DebugBase.address}（电脑跑 tools/logview.py 就能看到）');
+        L.i('NET', '日志通道就绪：${DebugBase.address}（电脑端日志工具可直接连）');
       } else {
         L.w('BOOT', '日志通道未开启');
       }
@@ -97,7 +97,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    AppLogger.instance.info('C3-4G量产工具启动');
+    L.i('APP', 'C3-4G量产工具启动');
     _login();
   }
 
@@ -110,7 +110,7 @@ class _HomeShellState extends State<HomeShell> {
       await _api.login();
       if (mounted) setState(() => _loading = false);
     } catch (e) {
-      AppLogger.instance.error('登录失败：$e');
+      L.e('APP', '登录失败：$e');
       if (mounted) {
         setState(() {
           _loading = false;
@@ -200,16 +200,16 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // 右上角固定三个点：调试日志 + 版本。
+        // 右上角固定三个点：调试 + 版本。
         // 放 AppBar 里而不是页面里，五个 tab 切来切去它都固定在右上角。
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
             tooltip: '调试与版本',
             onSelected: (value) {
-              if (value == 'log') {
+              if (value == 'debug') {
                 Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const LogPage()),
+                  MaterialPageRoute(builder: (_) => const DebugPage()),
                 );
               } else if (value == 'version') {
                 showVersionDialog(context);
@@ -217,12 +217,12 @@ class _HomeShellState extends State<HomeShell> {
             },
             itemBuilder: (_) => const [
               PopupMenuItem<String>(
-                value: 'log',
+                value: 'debug',
                 child: Row(
                   children: [
                     Icon(Icons.bug_report, size: 20),
                     SizedBox(width: 12),
-                    Text('调试日志'),
+                    Text('调试'),
                   ],
                 ),
               ),

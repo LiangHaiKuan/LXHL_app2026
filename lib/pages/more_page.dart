@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../core/debug_gesture.dart';
 import '../core/platform_config.dart';
 import '../data/api_client.dart';
-import '../debug/debug_base.dart';
 import '../widgets/section_card.dart';
 import '../widgets/version_dialog.dart';
+import 'debug_page.dart';
 import 'platform_page.dart';
 
 class MorePage extends StatelessWidget {
@@ -66,11 +66,11 @@ class MorePage extends StatelessWidget {
                 parent: '更多页面',
                 child: ListTile(
                   leading: const Icon(Icons.bug_report_outlined),
-                  title: const Text('调试日志'),
-                  subtitle: const Text('分级日志 + 崩溃现场（右上角三个点也能进）'),
+                  title: const Text('调试'),
+                  subtitle: const Text('日志通道 / 自检 / 崩溃现场（右上角三个点也能进）'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const LogPage()),
+                    MaterialPageRoute(builder: (_) => const DebugPage()),
                   ),
                 ),
               ),

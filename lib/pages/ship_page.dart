@@ -27,6 +27,9 @@ class _ShipPageState extends State<ShipPage> {
   final TextEditingController _rssi = TextEditingController(text: '20');
   final TextEditingController _rebootWait = TextEditingController(text: '10');
   final TextEditingController _recordTimeout = TextEditingController(text: '90');
+  final TextEditingController _bleName = TextEditingController(text: 'BLCFG1');
+  final TextEditingController _bleTimeout = TextEditingController(text: '65');
+  final TextEditingController _bleScan = TextEditingController(text: '20');
 
   late final BatchQueueController _queue;
 
@@ -56,7 +59,15 @@ class _ShipPageState extends State<ShipPage> {
   void dispose() {
     _queue.removeListener(_onQueue);
     _queue.dispose();
-    for (final c in [_sns, _rssi, _rebootWait, _recordTimeout]) {
+    for (final c in [
+      _sns,
+      _rssi,
+      _rebootWait,
+      _recordTimeout,
+      _bleName,
+      _bleTimeout,
+      _bleScan,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -70,6 +81,9 @@ class _ShipPageState extends State<ShipPage> {
       _rssi.text = (rssi == null || rssi <= 0 || rssi > 31) ? '20' : '$rssi';
       _rebootWait.text = p.getString('ship_reboot_wait') ?? '10';
       _recordTimeout.text = p.getString('ship_record_timeout') ?? '90';
+      _bleName.text = p.getString('ship_ble_name') ?? 'BLCFG1';
+      _bleTimeout.text = p.getString('ship_ble_timeout') ?? '65';
+      _bleScan.text = p.getString('ship_ble_scan') ?? '20';
     });
   }
 
@@ -78,6 +92,9 @@ class _ShipPageState extends State<ShipPage> {
     await p.setString('ship_rssi', _rssi.text);
     await p.setString('ship_reboot_wait', _rebootWait.text);
     await p.setString('ship_record_timeout', _recordTimeout.text);
+    await p.setString('ship_ble_name', _bleName.text);
+    await p.setString('ship_ble_timeout', _bleTimeout.text);
+    await p.setString('ship_ble_scan', _bleScan.text);
   }
 
   ShipConfig _config() => ShipConfig(
@@ -86,6 +103,11 @@ class _ShipPageState extends State<ShipPage> {
             (int.tryParse(_rebootWait.text.trim()) ?? 10).clamp(0, 300),
         recordCheckTimeoutSeconds:
             (int.tryParse(_recordTimeout.text.trim()) ?? 90).clamp(10, 600),
+        bleName: _bleName.text.trim().isEmpty ? 'BLCFG1' : _bleName.text.trim(),
+        bleTimeoutSeconds:
+            (int.tryParse(_bleTimeout.text.trim()) ?? 65).clamp(10, 300),
+        bleScanTimeoutSeconds:
+            (int.tryParse(_bleScan.text.trim()) ?? 20).clamp(5, 120),
       );
 
   Future<void> _scan() async {
@@ -206,6 +228,12 @@ class _ShipPageState extends State<ShipPage> {
               _numField(_rebootWait, '重启后等待秒数（默认10）'),
               const SizedBox(height: 8),
               _numField(_recordTimeout, '检查录音状态最多等多少秒（默认90）'),
+              const SizedBox(height: 8),
+              _textField(_bleName, '蓝牙设备名（现场固定 BLCFG1）'),
+              const SizedBox(height: 8),
+              _numField(_bleTimeout, '等格式化完成回包秒数（默认65，设备约60s完成重启）'),
+              const SizedBox(height: 8),
+              _numField(_bleScan, '扫蓝牙设备超时秒数（默认20）'),
             ],
           ),
         ),
@@ -244,7 +272,11 @@ class _ShipPageState extends State<ShipPage> {
             '2. 「重启」不等待回执（设备收到就当场重启，ACK 来不及回），只认平台是否收下指令。\n'
             '3. 重启后设备要先联网再上报 002 心跳，10 秒往往不够，\n'
             '   「检查是否在录音」会自动边等边查，最多等 90 秒。\n'
-            '4. 「下发蓝牙格式化指令」暂时是占位步骤，不参与 PASS/FAIL 判定。',
+            '4. 蓝牙格式化走 BLE 直连（平台指令白名单里没有这条）：\n'
+            '   扫 BLCFG1 → 连上 → 订阅 6e400003 → 发 FF55AA0014\n'
+            '   → 等回包 FF55AA001401（最多 65 秒，设备约 60 秒格式化完并重启）。\n'
+            '5. 同名设备有好几台时，取信号最强的那台；想锁定某台可在配置里填 MAC。\n'
+            '6. 第一次用会弹蓝牙权限，选「允许」；拒绝过要到系统设置里手动打开。',
             style: TextStyle(fontSize: 13, height: 1.6),
           ),
         ),
@@ -257,6 +289,18 @@ class _ShipPageState extends State<ShipPage> {
       controller: controller,
       enabled: !_queue.running,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+    );
+  }
+
+  Widget _textField(TextEditingController controller, String label) {
+    return TextField(
+      controller: controller,
+      enabled: !_queue.running,
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),
