@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import '../core/debug_gesture.dart';
 import '../core/platform_config.dart';
 import '../data/api_client.dart';
-import '../widgets/floating_log_window.dart';
+import '../debug/debug_base.dart';
 import '../widgets/section_card.dart';
+import '../widgets/version_dialog.dart';
 import 'platform_page.dart';
 
 class MorePage extends StatelessWidget {
@@ -57,28 +58,32 @@ class MorePage extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SectionCard(
-          title: '更多',
+          title: '诊断',
           child: Column(
             children: [
               DebugZone(
-                name: '日志入口',
+                name: '调试日志入口',
                 parent: '更多页面',
                 child: ListTile(
-                  leading: const Icon(Icons.terminal),
-                  title: const Text('日志'),
-                  subtitle: const Text('打开可拖动、缩放的悬浮调试日志'),
+                  leading: const Icon(Icons.bug_report_outlined),
+                  title: const Text('调试日志'),
+                  subtitle: const Text('分级日志 + 崩溃现场（右上角三个点也能进）'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => FloatingLogWindow.show(context),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const LogPage()),
+                  ),
                 ),
               ),
               const Divider(height: 1),
               DebugZone(
-                name: '待开发入口',
+                name: '版本入口',
                 parent: '更多页面',
-                child: const ListTile(
-                  leading: Icon(Icons.construction),
-                  title: Text('待开发'),
-                  subtitle: Text('后续功能预留'),
+                child: ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('版本'),
+                  subtitle: const Text('版本号 / 分支 / 构建号 / 日志通道地址'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showVersionDialog(context),
                 ),
               ),
             ],

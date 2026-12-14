@@ -151,7 +151,7 @@ class RecordStore extends ChangeNotifier {
   Future<void> exportTestCsv() async {
     final rows = testRecordsTable();
     final csv = const ListToCsvConverter().convert(rows);
-    await _shareCsv('C3测试记录_${_timestamp()}.csv', csv);
+    await _shareCsv('PCB测试记录_${_timestamp()}.csv', csv);
   }
 
   Future<void> exportCommandCsv(CommandBatchRecord batch) async {

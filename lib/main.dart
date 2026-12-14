@@ -3,24 +3,25 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'core/app_info.dart';
 import 'core/logger.dart';
 import 'core/platform_config.dart';
 import 'data/api_client.dart';
 import 'data/record_store.dart';
 import 'debug/debug_base.dart';
+import 'pages/aging_page.dart';
 import 'pages/c3_test_page.dart';
 import 'pages/command_page.dart';
 import 'pages/more_page.dart';
+import 'pages/ship_page.dart';
 import 'scan_input/scan_input.dart';
+import 'widgets/version_dialog.dart';
 
 /// 调试基座参数（跟 pubspec 保持一致）。
 ///
 /// `lib/debug/` 是独立模块，不认识本项目的任何东西 —— 名字、版本、分支
-/// 全靠这里传进去。换项目时把 `lib/debug/` 整个文件夹拷走，只改下面几个常量。
-const String kAppId = 'c3_4g_production_tool';
-const String kAppName = 'C3-4G量产工具';
-const String kAppVersion = '1.0.0';
-
+/// 全靠这里传进去。换项目时把 `lib/debug/` 整个文件夹拷走，只改
+/// `core/app_info.dart` 里的几个常量。
 void main() {
   runZonedGuarded(
     () async {
@@ -176,6 +177,8 @@ class _HomeShellState extends State<HomeShell> {
 
     final pages = [
       C3TestPage(api: _api),
+      AgingPage(api: _api),
+      ShipPage(api: _api),
       CommandPage(api: _api),
       MorePage(api: _api, onPlatformsChanged: _reloadPlatforms),
     ];
@@ -197,13 +200,55 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        // 右上角固定三个点：调试日志 + 版本。
+        // 放 AppBar 里而不是页面里，五个 tab 切来切去它都固定在右上角。
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            tooltip: '调试与版本',
+            onSelected: (value) {
+              if (value == 'log') {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LogPage()),
+                );
+              } else if (value == 'version') {
+                showVersionDialog(context);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem<String>(
+                value: 'log',
+                child: Row(
+                  children: [
+                    Icon(Icons.bug_report, size: 20),
+                    SizedBox(width: 12),
+                    Text('调试日志'),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'version',
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 20),
+                    SizedBox(width: 12),
+                    Text('版本'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       body: SafeArea(child: IndexedStack(index: _index, children: pages)),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.checklist), label: 'C3测试'),
+          NavigationDestination(icon: Icon(Icons.memory), label: 'PCB测试'),
+          NavigationDestination(icon: Icon(Icons.science_outlined), label: '老化验收'),
+          NavigationDestination(icon: Icon(Icons.local_shipping_outlined), label: '发货'),
           NavigationDestination(icon: Icon(Icons.send), label: '指令下发'),
           NavigationDestination(icon: Icon(Icons.more_horiz), label: '更多'),
         ],

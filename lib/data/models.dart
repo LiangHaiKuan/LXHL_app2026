@@ -137,6 +137,16 @@ class RecordingInfo {
   final int createTime;
   final int uploadTime;
 
+  /// 音频时长（秒）。平台直接给 `durationSec`，老记录没有就从 `durationMs` 折。
+  final int durationSec;
+
+  /// **实际开始录制**的服务器时间（毫秒）。
+  ///
+  /// 注意不能拿 createTime/uploadTime 判断"这两天录的"：实测 00895 存在
+  /// 4 月录制、12 月才补传的记录，入库时间很新但内容是旧的。
+  final int startTime;
+  final int endTime;
+
   const RecordingInfo({
     required this.id,
     required this.sn,
@@ -144,16 +154,70 @@ class RecordingInfo {
     required this.sampleRate,
     required this.createTime,
     required this.uploadTime,
+    this.durationSec = 0,
+    this.startTime = 0,
+    this.endTime = 0,
   });
 
-  factory RecordingInfo.fromJson(Map<String, dynamic> json) => RecordingInfo(
-        id: (json['id'] as num).toInt(),
-        sn: json['sn']?.toString() ?? '',
-        fileName: json['fileName']?.toString() ?? '',
-        sampleRate: (json['sampleRate'] as num?)?.toInt() ?? 0,
-        createTime: (json['createTime'] as num?)?.toInt() ?? 0,
-        uploadTime: (json['uploadTime'] as num?)?.toInt() ?? 0,
-      );
+  /// 录制开始距今多少小时（-1 表示没有 startTime）。
+  double get ageHours {
+    if (startTime <= 0) return -1;
+    final diff = DateTime.now().millisecondsSinceEpoch - startTime;
+    return diff <= 0 ? 0 : diff / 3600000.0;
+  }
+
+  factory RecordingInfo.fromJson(Map<String, dynamic> json) {
+    final sec = (json['durationSec'] as num?)?.toInt() ??
+        (((json['durationMs'] as num?)?.toInt() ?? 0) ~/ 1000);
+    return RecordingInfo(
+      id: (json['id'] as num).toInt(),
+      sn: json['sn']?.toString() ?? '',
+      fileName: json['fileName']?.toString() ?? '',
+      sampleRate: (json['sampleRate'] as num?)?.toInt() ?? 0,
+      createTime: (json['createTime'] as num?)?.toInt() ?? 0,
+      uploadTime: (json['uploadTime'] as num?)?.toInt() ?? 0,
+      durationSec: sec,
+      startTime: (json['startTime'] as num?)?.toInt() ?? 0,
+      endTime: (json['endTime'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// 多设备串行队列里，单台设备的一次执行结果。
+class BatchItemResult {
+  final String sn;
+  final bool passed;
+
+  /// 一行摘要（PASS/FAIL + 关键指标），进汇总表和 CSV。
+  final String summary;
+
+  /// 失败原因 / 关键细节（多行）。
+  final String detail;
+
+  /// 音频指标（没有音频环节时为 0）。
+  final double audioMetric;
+  final double peakFrequency;
+  final DateTime finishedAt;
+
+  const BatchItemResult({
+    required this.sn,
+    required this.passed,
+    required this.summary,
+    this.detail = '',
+    this.audioMetric = 0,
+    this.peakFrequency = 0,
+    required this.finishedAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'sn': sn,
+        'passed': passed,
+        'summary': summary,
+        'detail': detail,
+        'audioMetric': audioMetric,
+        'peakFrequency': peakFrequency,
+        'finishedAt': finishedAt.toIso8601String(),
+      };
 }
 
 class CommandAck {

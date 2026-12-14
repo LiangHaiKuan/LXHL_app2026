@@ -49,3 +49,92 @@ class TestConfig {
         preRecordDelaySeconds: (json['preRecordDelaySeconds'] as num?)?.toInt() ?? 1,
       );
 }
+
+/// 老化验收配置。
+///
+/// 老化场景和 PCB 测试的区别：设备自己一直在循环放「2 秒静音 + 1 秒 1kHz」，
+/// 录音是设备按 5 分钟一段自动切片上传的，所以不需要我们播放声音、也不需要
+/// 开/关录音去造一条音频，直接去云端翻最近的整段录音来分析即可。
+class AgingConfig {
+  /// 4G 信号阈值（0~31）。
+  int rssiThreshold;
+
+  /// 从整段录音里裁出多少秒来做分析（减少解码量）。
+  int clipSeconds;
+
+  /// 合格录音的时长下限/上限（秒）。实测整段是 300 秒，留 ±15 秒容差。
+  int recordMinSec;
+  int recordMaxSec;
+
+  /// 只接受这么多小时内"开始录制"的录音（按 startTime，不是上传时间）。
+  int recentHours;
+
+  /// 找录音 + 分析的循环次数：前一条不合格就换下一条，超过次数判失败。
+  int maxAttempts;
+
+  /// 1kHz 指标阈值。老化是 1/3 占空比，实测指标 >> 1（饱和到 1.0），
+  /// 沿用 0.15 即可；设备没声时指标会掉到 0.0x。
+  double audioThreshold;
+
+  AgingConfig({
+    this.rssiThreshold = 20,
+    this.clipSeconds = 20,
+    this.recordMinSec = 285,
+    this.recordMaxSec = 315,
+    this.recentHours = 48,
+    this.maxAttempts = 3,
+    this.audioThreshold = 0.15,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'rssiThreshold': rssiThreshold,
+        'clipSeconds': clipSeconds,
+        'recordMinSec': recordMinSec,
+        'recordMaxSec': recordMaxSec,
+        'recentHours': recentHours,
+        'maxAttempts': maxAttempts,
+        'audioThreshold': audioThreshold,
+      };
+
+  factory AgingConfig.fromJson(Map<String, dynamic> json) => AgingConfig(
+        rssiThreshold: (json['rssiThreshold'] as num?)?.toInt() ?? 20,
+        clipSeconds: (json['clipSeconds'] as num?)?.toInt() ?? 20,
+        recordMinSec: (json['recordMinSec'] as num?)?.toInt() ?? 285,
+        recordMaxSec: (json['recordMaxSec'] as num?)?.toInt() ?? 315,
+        recentHours: (json['recentHours'] as num?)?.toInt() ?? 48,
+        maxAttempts: (json['maxAttempts'] as num?)?.toInt() ?? 3,
+        audioThreshold: (json['audioThreshold'] as num?)?.toDouble() ?? 0.15,
+      );
+}
+
+/// 发货配置。
+class ShipConfig {
+  /// 4G 信号阈值（0~31）。
+  int rssiThreshold;
+
+  /// 下发重启后等多少秒再去查录音状态。
+  int rebootWaitSeconds;
+
+  /// 查「是否在录音」最多等多少秒（重启后设备要重新联网 + 上报 002 心跳，
+  /// 固定 10 秒往往还没心跳，需要边等边查）。
+  int recordCheckTimeoutSeconds;
+
+  ShipConfig({
+    this.rssiThreshold = 20,
+    this.rebootWaitSeconds = 10,
+    this.recordCheckTimeoutSeconds = 90,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'rssiThreshold': rssiThreshold,
+        'rebootWaitSeconds': rebootWaitSeconds,
+        'recordCheckTimeoutSeconds': recordCheckTimeoutSeconds,
+      };
+
+  factory ShipConfig.fromJson(Map<String, dynamic> json) => ShipConfig(
+        rssiThreshold: (json['rssiThreshold'] as num?)?.toInt() ?? 20,
+        rebootWaitSeconds: (json['rebootWaitSeconds'] as num?)?.toInt() ?? 10,
+        recordCheckTimeoutSeconds:
+            (json['recordCheckTimeoutSeconds'] as num?)?.toInt() ?? 90,
+      );
+}

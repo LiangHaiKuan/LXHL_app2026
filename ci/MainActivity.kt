@@ -30,12 +30,16 @@ class MainActivity : FlutterActivity() {
                     "decodeToPcm" -> {
                         val input = call.argument<String>("inputPath")
                         val output = call.argument<String>("outputPath")
+                        // limitMs > 0 表示"只解前面这么多毫秒"。
+                        // 老化验收的整段录音 300 秒，全量解码要落 28MB PCM 再读，
+                        // 裁 20 秒就够分析（2秒静音+1秒1kHz 能覆盖 6 个周期）。
+                        val limitMs = call.argument<Int>("limitMs") ?: 0
                         if (input.isNullOrBlank() || output.isNullOrBlank()) {
                             result.error("ARG", "inputPath/outputPath 不能为空", null)
                         } else {
                             Thread {
                                 try {
-                                    val info = decodeToPcm(input, output)
+                                    val info = decodeToPcm(input, output, limitMs)
                                     result.success(info)
                                 } catch (e: Exception) {
                                     result.error("DECODE", e.message, null)
@@ -60,7 +64,7 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun decodeToPcm(inputPath: String, outputPath: String): Map<String, Any> {
+    private fun decodeToPcm(inputPath: String, outputPath: String, limitMs: Int = 0): Map<String, Any> {
         val extractor = MediaExtractor()
         extractor.setDataSource(inputPath)
         var trackIndex = -1
@@ -90,6 +94,12 @@ class MainActivity : FlutterActivity() {
         var outputDone = false
         var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         var channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+
+        // 只解前 limitMs 毫秒：按 16bit PCM 算字节上限，达到就停。
+        fun bytesFor(ms: Int, sr: Int, ch: Int): Long =
+            if (ms <= 0) 0L else sr.toLong() * ch * 2L * ms / 1000L
+        var limitBytes = bytesFor(limitMs, sampleRate, channelCount)
+        var written = 0L
 
         try {
             while (!outputDone) {
@@ -122,8 +132,12 @@ class MainActivity : FlutterActivity() {
                         val bytes = ByteArray(bufferInfo.size)
                         outputBuffer.get(bytes)
                         out.write(bytes)
+                        written += bytes.size
                         codec.releaseOutputBuffer(outputIndex, false)
-                        if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        if (limitBytes > 0 && written >= limitBytes) {
+                            // 够长了，后面的不用再解——这正是"裁剪"省下来的时间。
+                            outputDone = true
+                        } else if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                             outputDone = true
                         }
                     }
@@ -131,6 +145,7 @@ class MainActivity : FlutterActivity() {
                         val newFormat = codec.outputFormat
                         sampleRate = newFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                         channelCount = newFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        limitBytes = bytesFor(limitMs, sampleRate, channelCount)
                     }
                     outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                         // 继续等待输出。

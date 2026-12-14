@@ -1,0 +1,266 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/config.dart';
+import '../core/debug_gesture.dart';
+import '../core/logger.dart';
+import '../data/api_client.dart';
+import '../scan_input/scan_input.dart';
+import '../services/batch_queue.dart';
+import '../services/ship_runner.dart';
+import '../widgets/queue_result_table.dart';
+import '../widgets/section_card.dart';
+import '../widgets/step_table.dart';
+
+/// 发货整备页：多设备串行，一台跑完自动跑下一台。
+class ShipPage extends StatefulWidget {
+  const ShipPage({super.key, required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<ShipPage> createState() => _ShipPageState();
+}
+
+class _ShipPageState extends State<ShipPage> {
+  final TextEditingController _sns = TextEditingController();
+  final TextEditingController _rssi = TextEditingController(text: '20');
+  final TextEditingController _rebootWait = TextEditingController(text: '10');
+  final TextEditingController _recordTimeout = TextEditingController(text: '90');
+
+  late final BatchQueueController _queue;
+
+  @override
+  void initState() {
+    super.initState();
+    _queue = BatchQueueController(
+      stepNames: ShipRunner.stepNames,
+      runOne: (sn, enabled, onStep) {
+        final runner = ShipRunner(
+          api: widget.api,
+          config: _config(),
+          onStep: onStep,
+          onLog: AppLogger.instance.info,
+        );
+        return runner.run(sn: sn, enabled: enabled);
+      },
+    )..addListener(_onQueue);
+    _loadConfig();
+  }
+
+  void _onQueue() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _queue.removeListener(_onQueue);
+    _queue.dispose();
+    for (final c in [_sns, _rssi, _rebootWait, _recordTimeout]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadConfig() async {
+    final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final rssi = int.tryParse(p.getString('ship_rssi') ?? '');
+    setState(() {
+      _rssi.text = (rssi == null || rssi <= 0 || rssi > 31) ? '20' : '$rssi';
+      _rebootWait.text = p.getString('ship_reboot_wait') ?? '10';
+      _recordTimeout.text = p.getString('ship_record_timeout') ?? '90';
+    });
+  }
+
+  Future<void> _saveConfig() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('ship_rssi', _rssi.text);
+    await p.setString('ship_reboot_wait', _rebootWait.text);
+    await p.setString('ship_record_timeout', _recordTimeout.text);
+  }
+
+  ShipConfig _config() => ShipConfig(
+        rssiThreshold: (int.tryParse(_rssi.text.trim()) ?? 20).clamp(0, 31),
+        rebootWaitSeconds:
+            (int.tryParse(_rebootWait.text.trim()) ?? 10).clamp(0, 300),
+        recordCheckTimeoutSeconds:
+            (int.tryParse(_recordTimeout.text.trim()) ?? 90).clamp(10, 600),
+      );
+
+  Future<void> _scan() async {
+    final codes = await ScanInput.open(context);
+    if (codes == null || codes.isEmpty || !mounted) return;
+    final merged = {...parseSnList(_sns.text), ...codes}.toList();
+    setState(() => _sns.text = merged.join('\n'));
+  }
+
+  Future<void> _start() async {
+    final list = parseSnList(_sns.text);
+    if (list.isEmpty) {
+      AppLogger.instance.error('请先输入或扫描至少一个 SM 码');
+      return;
+    }
+    await _saveConfig();
+    FocusScope.of(context).unfocus();
+    await _queue.start(list);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final running = _queue.running;
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        SectionCard(
+          title: 'SM码队列（多设备串行）',
+          child: Column(
+            children: [
+              DebugZone(
+                name: '发货SM码批量输入',
+                parent: '发货页',
+                child: TextField(
+                  controller: _sns,
+                  enabled: !running,
+                  minLines: 3,
+                  maxLines: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'SM码（一行一个，可整列粘贴）',
+                    hintText: 'ZEEKR20260101800895\nZEEKR20260101800896\n…最多一次 20+ 台',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.clear),
+                      label: const Text('清空'),
+                      onPressed: running ? null : () => _sns.clear(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('扫码追加'),
+                      onPressed: running ? null : _scan,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (!running)
+                FilledButton.icon(
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text('开始队列（${parseSnList(_sns.text).length} 台）'),
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 44)),
+                  onPressed: _start,
+                )
+              else
+                FilledButton.icon(
+                  icon: const Icon(Icons.stop),
+                  label: Text(
+                      '停止（当前第 ${_queue.current + 1}/${_queue.items.length} 台，跑完这台停）'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 44),
+                    backgroundColor: Colors.red.shade600,
+                  ),
+                  onPressed: _queue.stop,
+                ),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: '过程容器'
+              '${_queue.current >= 0 && _queue.current < _queue.items.length ? ' · ${_queue.items[_queue.current].sn}' : ''}',
+          child: Column(
+            children: [
+              StepTable(
+                steps: _queue.steps,
+                running: running,
+                onToggle: _queue.toggle,
+              ),
+              const SizedBox(height: 10),
+              if (_queue.items.isNotEmpty)
+                QueueProgressBar(
+                  total: _queue.items.length,
+                  done: _queue.passCount + _queue.failCount,
+                  pass: _queue.passCount,
+                  fail: _queue.failCount,
+                ),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: '配置容器',
+          child: Column(
+            children: [
+              _numField(_rssi, '4G信号强度阈值（0~31，默认20，≥阈值算合格）'),
+              const SizedBox(height: 8),
+              _numField(_rebootWait, '重启后等待秒数（默认10）'),
+              const SizedBox(height: 8),
+              _numField(_recordTimeout, '检查录音状态最多等多少秒（默认90）'),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: '队列结果',
+          child: Column(
+            children: [
+              QueueResultTable(items: _queue.items),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: _queue.items.isEmpty || running
+                        ? null
+                        : () => setState(_queue.items.clear),
+                    child: const Text('清空结果'),
+                  ),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.file_download),
+                    label: const Text('导出CSV'),
+                    onPressed: _queue.items.isEmpty
+                        ? null
+                        : () => _queue.exportCsv('发货整备记录'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SectionCard(
+          title: '注意事项',
+          child: Text(
+            '1. 流程：开启开机录音 → 重启 → 等 10 秒 → 确认在录音 → 4G 信号 → 蓝牙格式化。\n'
+            '2. 「重启」不等待回执（设备收到就当场重启，ACK 来不及回），只认平台是否收下指令。\n'
+            '3. 重启后设备要先联网再上报 002 心跳，10 秒往往不够，\n'
+            '   「检查是否在录音」会自动边等边查，最多等 90 秒。\n'
+            '4. 「下发蓝牙格式化指令」暂时是占位步骤，不参与 PASS/FAIL 判定。',
+            style: TextStyle(fontSize: 13, height: 1.6),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _numField(TextEditingController controller, String label) {
+    return TextField(
+      controller: controller,
+      enabled: !_queue.running,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+    );
+  }
+}

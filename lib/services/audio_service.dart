@@ -41,7 +41,20 @@ class AudioService {
     }
   }
 
-  Future<AudioAnalysisResult> analyzeFile(File file) async {
+  /// 解码音频并算 1kHz 指标。
+  ///
+  /// [limitSeconds] > 0 时**只解码前面这么多秒**（原生侧解到就停，不落全量 PCM）。
+  /// 老化验收的整段录音是 300 秒，全量解码要 28 MB PCM，纯属浪费；
+  /// 裁 20 秒足够覆盖「2 秒静音 + 1 秒 1kHz」的 6 个完整周期。
+  ///
+  /// [analysisSeconds] 是参与 Goertzel 计算的秒数：
+  ///  - PCB 测试沿用 3 秒（播放是 2 秒连续 1kHz，取开头即可）；
+  ///  - 老化传 20，让整个裁剪段都参与，避免刚好切在静音段上。
+  Future<AudioAnalysisResult> analyzeFile(
+    File file, {
+    int limitSeconds = 0,
+    int analysisSeconds = 3,
+  }) async {
     final temp = await getTemporaryDirectory();
     final pcmFile = File(
       '${temp.path}/c3_audio_${DateTime.now().millisecondsSinceEpoch}.pcm',
@@ -50,6 +63,7 @@ class AudioService {
       final info = await _channel.invokeMapMethod<String, dynamic>('decodeToPcm', {
         'inputPath': file.path,
         'outputPath': pcmFile.path,
+        'limitMs': limitSeconds > 0 ? limitSeconds * 1000 : 0,
       });
       final sampleRate = (info?['sampleRate'] as num?)?.toInt() ?? 48000;
       final bytes = await pcmFile.readAsBytes();
@@ -63,7 +77,9 @@ class AudioService {
         );
       }
 
-      final maxSamples = math.min(sampleCount, sampleRate * 10);
+      // 读入窗口：默认 10 秒（PCB 测试的老行为），裁剪模式下按裁剪长度读。
+      final readSeconds = limitSeconds > 0 ? limitSeconds : 10;
+      final maxSamples = math.min(sampleCount, sampleRate * readSeconds);
       final data = Float32List(maxSamples);
       final bd = ByteData.sublistView(bytes);
       var overallSum = 0.0;
@@ -83,7 +99,8 @@ class AudioService {
         );
       }
 
-      final analysisSamples = math.min(maxSamples, sampleRate * 3);
+      final winSec = analysisSeconds > 0 ? analysisSeconds : 3;
+      final analysisSamples = math.min(maxSamples, sampleRate * winSec);
       final power1k = _goertzelPower(data, analysisSamples, sampleRate, 1000);
       final rms1k = math.sqrt(2 * power1k / analysisSamples);
       final metric = (rms1k / overallRms).clamp(0.0, 1.0).toDouble();
