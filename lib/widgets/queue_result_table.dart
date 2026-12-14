@@ -274,7 +274,6 @@ class QueueResultTable extends StatelessWidget {
 /// 与 CSV 一致，方便现场对账时直接照着念。
 class QueueDetailDialog {
   static Future<void> show(BuildContext context, QueueItem item) {
-    final r = item.result;
     return showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
