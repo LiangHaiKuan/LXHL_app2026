@@ -1,0 +1,21 @@
+{
+  "_说明": "电脑端工具的本地配置。改这里就能改工具的行为，不用改代码。这个文件不进 Git（各人环境不同）。第一次用把 config.example.json 复制成 config.json。",
+
+  "_adb_说明": "adb.exe 的位置。留空 = 自动查找（会试 PATH、E:\\tools、Android SDK 等常见位置）。换电脑只改这一行。",
+  "adb_path": "",
+
+  "_repo_说明": "GitHub 仓库（owner/name）。装最新包时用。",
+  "repo": "LiangHaiKuan/flutter-hello-demo",
+
+  "_android_tools_说明": "装 adb 时装到哪个目录。留空 = E:\\tools",
+  "android_tools_dir": "",
+
+  "_log_说明": "日志保存目录。留空 = tools/logs（推荐留空，跟着仓库走）",
+  "log_dir": "",
+
+  "_default_port_说明": "日志端口起点。手机端和电脑端必须一致；一般不用改。",
+  "default_port": 47820,
+
+  "_level_说明": "默认显示哪一级及以上：V / D / I / W / E / F。留空 = 全显示",
+  "log_level": ""
+}
