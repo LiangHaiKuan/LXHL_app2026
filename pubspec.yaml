@@ -43,4 +43,5 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/sounds/scan_beep.wav
+    - assets/sounds/beep.wav
+    - assets/sounds/dup.wav
