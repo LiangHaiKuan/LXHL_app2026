@@ -60,7 +60,7 @@ dependencies:
   fast_gbk: ^1.0.0
   # 相机扫码识别（ML Kit 条码，离线识别，无需网络）：② 容器「扫码输入」按钮
   mobile_scanner: ^7.0.1
-  # 扫码成功提示音（播放 assets/sounds/scan_beep.wav）
+  # 扫码提示音（播放 assets/sounds/beep.wav、dup.wav）
   audioplayers: ^6.1.0
 
 dev_dependencies:
@@ -85,9 +85,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # 扫码成功提示音
+  # 扫码提示音（成功 beep / 重复码 dup）
   assets:
-    - assets/sounds/scan_beep.wav
+    - assets/sounds/beep.wav
+    - assets/sounds/dup.wav
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

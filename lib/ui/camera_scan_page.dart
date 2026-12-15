@@ -19,7 +19,7 @@ export '../data/scan_input_store.dart' show ScanInputStore;
 /// - 顶部半透明面板：已扫出的 SM 码一行一条，最多显示 6 条、可滚动；
 ///   长按某一条 → 复制这条 / 删除这条 / 复制全部 / 清空全部；
 /// - 屏幕正中：十字瞄准架（二维码/条码对准十字架识别最准）；
-/// - 右上角：LED 手电筒开关（**进入页面默认打开**，暗处补光）；
+/// - 右上角：手电筒开关（**默认关闭**，需要照亮时点一下临时打开）；
 /// - 底部一栏：左「配置」・中「扫一扫」・右「确定」。
 ///
 /// 扫描逻辑：
@@ -73,7 +73,9 @@ class _CameraScanPageState extends State<CameraScanPage> {
   /// 间隔节流：自动模式下扫到一台后停 intervalMs 再放行下一次识别。
   bool _throttling = false;
 
-  bool _torchOn = true;
+  /// 闪光灯默认关闭（现场长时间扫码会烫手、刺眼、费电）；
+  /// 需要照亮时点右上角手电筒图标临时打开。
+  bool _torchOn = false;
 
   /// 顶部提示条（重复 / 被过滤 / 超限），1.6 秒后自动消失。
   String? _hint;
@@ -82,6 +84,11 @@ class _CameraScanPageState extends State<CameraScanPage> {
   @override
   void initState() {
     super.initState();
+    ScanFeedback.configure(
+      sound: _cfg.soundEnabled,
+      vibrate: _cfg.vibrateEnabled,
+    );
+    unawaited(ScanFeedback.warmUp());
     _initCamera();
   }
 
@@ -101,7 +108,8 @@ class _CameraScanPageState extends State<CameraScanPage> {
     // 这里用 autoStart（默认 true），setState 让 MobileScanner 挂载后自动开相机。
     final ctl = MobileScannerController(
       autoStart: true,
-      torchEnabled: true, // LED 灯默认打开
+      // 闪光灯默认关闭；需要照亮时点右上角手电筒图标临时打开
+      torchEnabled: false,
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
     );
@@ -112,7 +120,7 @@ class _CameraScanPageState extends State<CameraScanPage> {
     setState(() {
       _controller = ctl;
       _cameraOk = true;
-      _torchOn = true;
+      _torchOn = false;
       _manualArmed = _cfg.autoScan; // 手动模式下进入页面先待命
     });
   }
@@ -120,6 +128,7 @@ class _CameraScanPageState extends State<CameraScanPage> {
   @override
   void dispose() {
     _hintTimer?.cancel();
+    ScanFeedback.dispose();
     _controller?.dispose();
     super.dispose();
   }
@@ -152,23 +161,23 @@ class _CameraScanPageState extends State<CameraScanPage> {
   void _handleCode(String raw) {
     final transformed = _cfg.transform(raw);
 
-    // 1) 前缀过滤：不符合只震动
+    // 1) 前缀过滤：不符合给错误提示（一声 + 两下重震）
     if (!_cfg.passesFilter(raw) || transformed.isEmpty) {
-      ScanFeedback.vibrate();
+      ScanFeedback.error();
       _showHint('「${_clip(raw)}」不符合前缀过滤（${_cfg.prefixFilter}…），已忽略');
       return;
     }
 
-    // 2) 防止重复：重复只震动
+    // 2) 防止重复：低沉告警 + 一直震（码移开 1.5 秒自动停）
     if (_cfg.preventDuplicate && _codes.contains(transformed)) {
-      ScanFeedback.vibrate();
+      ScanFeedback.duplicate();
       _showHint('重复扫码：${_clip(transformed)}（已扫过，不重复加入）');
       return;
     }
 
     // 3) 扫码个数上限
     if (_cfg.scanCount > 0 && _codes.length >= _cfg.scanCount) {
-      ScanFeedback.vibrate();
+      ScanFeedback.error();
       _showHint('已达扫码个数上限 ${_cfg.scanCount} 个（可在「配置」里调整）');
       return;
     }
@@ -445,6 +454,11 @@ class _CameraScanPageState extends State<CameraScanPage> {
                     ),
                   );
                   if (!mounted) return;
+                  // 配置页可能改了「提示反馈」开关，回来立即生效
+                  ScanFeedback.configure(
+                    sound: _cfg.soundEnabled,
+                    vibrate: _cfg.vibrateEnabled,
+                  );
                   // 返回扫码页：重新插入 MobileScanner（autoStart 自动重启相机）
                   setState(() {
                     _paused = false;
@@ -794,6 +808,25 @@ class _ScanConfigPageState extends State<ScanConfigPage> {
                   ),
                 ),
                 note: '扫到一台后停多久再继续下一台（默认 600 毫秒）',
+              ),
+
+              section('提示反馈'),
+              row(
+                '扫码声音（嘟一声）',
+                Switch(
+                  value: s.soundEnabled,
+                  onChanged: (v) => setState(() => s.soundEnabled = v),
+                ),
+                note: '播放打包的提示音，不依赖手机马达；静音模式下可能听不到',
+              ),
+              row(
+                '扫码震动',
+                Switch(
+                  value: s.vibrateEnabled,
+                  onChanged: (v) => setState(() => s.vibrateEnabled = v),
+                ),
+                note: '部分机型马达弱或系统关了触摸震动，会几乎感觉不到；'
+                    '重复扫到同一个码时会一直震',
               ),
 
               section('数量与过滤'),

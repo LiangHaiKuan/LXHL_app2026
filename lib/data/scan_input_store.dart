@@ -41,6 +41,14 @@ class ScanInputStore extends ChangeNotifier {
   bool _preventDuplicate = true;
   bool get preventDuplicate => _preventDuplicate;
 
+  /// 扫码提示音开关（打包的 wav，不依赖马达）。
+  bool _soundEnabled = true;
+  bool get soundEnabled => _soundEnabled;
+
+  /// 扫码震动开关。
+  bool _vibrateEnabled = true;
+  bool get vibrateEnabled => _vibrateEnabled;
+
   /// 扫码个数上限（0 = 不限；默认 10，与设备数量上限一致）。
   int _scanCount = 10;
   int get scanCount => _scanCount;
@@ -83,6 +91,9 @@ class ScanInputStore extends ChangeNotifier {
   void set autoScan(bool v) => _set(() => _autoScan = v);
 
   void set preventDuplicate(bool v) => _set(() => _preventDuplicate = v);
+
+  void set soundEnabled(bool v) => _set(() => _soundEnabled = v);
+  void set vibrateEnabled(bool v) => _set(() => _vibrateEnabled = v);
 
   void set scanCount(int v) => _set(() => _scanCount = v < 0 ? 0 : v);
 
@@ -169,6 +180,12 @@ class ScanInputStore extends ChangeNotifier {
           _preventDuplicate = data['preventDuplicate'] is bool
               ? data['preventDuplicate'] as bool
               : _preventDuplicate;
+          _soundEnabled = data['soundEnabled'] is bool
+              ? data['soundEnabled'] as bool
+              : _soundEnabled;
+          _vibrateEnabled = data['vibrateEnabled'] is bool
+              ? data['vibrateEnabled'] as bool
+              : _vibrateEnabled;
           _scanCount =
               data['scanCount'] is num ? (data['scanCount'] as num).toInt() : _scanCount;
           _prefixFilter = data['prefixFilter'] is String
@@ -228,6 +245,8 @@ class ScanInputStore extends ChangeNotifier {
           'savedAt': DateTime.now().toIso8601String(),
           'autoScan': _autoScan,
           'preventDuplicate': _preventDuplicate,
+          'soundEnabled': _soundEnabled,
+          'vibrateEnabled': _vibrateEnabled,
           'scanCount': _scanCount,
           'prefixFilter': _prefixFilter,
           'addPrefixEnabled': _addPrefixEnabled,
