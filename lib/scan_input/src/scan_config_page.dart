@@ -116,6 +116,25 @@ class _ScanConfigPageState extends State<ScanConfigPage> {
               ),
             ),
 
+            section('提示反馈'),
+            row(
+              '扫码声音（嘟一声）',
+              Switch(
+                value: s.soundEnabled,
+                onChanged: (v) => setState(() => s.soundEnabled = v),
+              ),
+              note: '播放打包的提示音，不依赖手机马达；静音模式下可能听不到',
+            ),
+            row(
+              '扫码震动',
+              Switch(
+                value: s.vibrateEnabled,
+                onChanged: (v) => setState(() => s.vibrateEnabled = v),
+              ),
+              note: '部分机型马达弱或系统关了触摸震动，会几乎感觉不到；'
+                  '重复扫到同一个码时会一直震',
+            ),
+
             section('数量与过滤'),
             row(
               '扫码个数',
