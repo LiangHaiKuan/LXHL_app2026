@@ -38,12 +38,19 @@ class _ScanPageState extends State<ScanPage> {
   bool _cameraOk = false;
   String? _cameraError;
 
+  /// 摄像头是否已启动。
+  ///
+  /// 进页面**自动打开**（现场要抬手就能扫）；只有用户手动点右上角
+  /// 「关闭摄像头（省电）」才会关，关了之后可以点按钮再开。
+  bool _cameraRunning = false;
+  bool _starting = false;
+
   final List<String> _codes = <String>[];
   bool _manualArmed = false;
   bool _paused = false;
   bool _cameraSuspended = false;
   bool _throttling = false;
-  bool _torchOn = true;
+  bool _torchOn = false;
 
   String? _hint;
   Timer? _hintTimer;
@@ -54,6 +61,11 @@ class _ScanPageState extends State<ScanPage> {
   @override
   void initState() {
     super.initState();
+    ScanFeedback.configure(
+      sound: _cfg.soundEnabled,
+      vibrate: _cfg.vibrateEnabled,
+    );
+    unawaited(ScanFeedback.warmUp());
     _initCamera();
   }
 
@@ -67,9 +79,12 @@ class _ScanPageState extends State<ScanPage> {
       return;
     }
     // controller 必须先绑定到 MobileScanner 组件再 start，否则抛 controllerNotAttached。
+    //
+    // torchEnabled=false：**闪光灯默认关闭**（现场长时间扫码会烫手、刺眼、
+    // 还费电）；需要照亮时点右上角手电筒图标临时打开。
     final ctl = MobileScannerController(
-      autoStart: true,
-      torchEnabled: true,
+      autoStart: false,
+      torchEnabled: false,
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
     );
@@ -80,14 +95,60 @@ class _ScanPageState extends State<ScanPage> {
     setState(() {
       _controller = ctl;
       _cameraOk = true;
-      _torchOn = true;
+      _torchOn = false;
       _manualArmed = _cfg.autoScan;
     });
+
+    // 组件挂载后才能 start：进页面就开摄像头。
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startCamera());
+  }
+
+  /// 启动摄像头（画面 + 识别）。失败只提示，不影响手动输入码。
+  Future<void> _startCamera() async {
+    final ctl = _controller;
+    if (ctl == null || _cameraRunning || _starting) return;
+    setState(() => _starting = true);
+    try {
+      await ctl.start();
+      if (!mounted) return;
+      setState(() {
+        _cameraRunning = true;
+        _starting = false;
+        _manualArmed = _cfg.autoScan;
+      });
+      _showHint('摄像头已打开');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _starting = false;
+        _cameraRunning = false;
+        _cameraError = '摄像头启动失败：$e\n\n'
+            '1. 检查相机是否被其它 App 占用\n'
+            '2. 系统设置里确认相机权限已允许';
+      });
+    }
+  }
+
+  Future<void> _stopCamera() async {
+    final ctl = _controller;
+    if (ctl == null) return;
+    try {
+      await ctl.stop();
+    } catch (e) {
+      debugPrint('[扫码模块] 关闭摄像头失败（忽略）：$e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _cameraRunning = false;
+      _torchOn = false;
+    });
+    ScanFeedback.stopDuplicate();
   }
 
   @override
   void dispose() {
     _hintTimer?.cancel();
+    ScanFeedback.dispose();
     _controller?.dispose();
     super.dispose();
   }
@@ -101,7 +162,7 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   void _onDetect(BarcodeCapture capture) {
-    if (_paused || _autoReturned) return;
+    if (_paused || _cameraSuspended || _autoReturned) return;
     if (!_cfg.autoScan && !_manualArmed) return;
     if (_throttling) return;
 
@@ -118,7 +179,7 @@ class _ScanPageState extends State<ScanPage> {
 
     // 1) 前缀过滤
     if (!_cfg.passesFilter(raw) || transformed.isEmpty) {
-      ScanFeedback.vibrate();
+      ScanFeedback.error();
       _showHint('「${_clip(raw)}」不符合前缀过滤（${_cfg.prefixFilter}…），已忽略');
       return;
     }
@@ -126,21 +187,21 @@ class _ScanPageState extends State<ScanPage> {
     // 2) 黑白名单即时拦截（黑名单优先）
     final reason = _lists.blockReasonFor(transformed);
     if (reason != null) {
-      ScanFeedback.vibrate();
+      ScanFeedback.error();
       _showHint('「${_clip(transformed)}」被拦截：$reason');
       return;
     }
 
-    // 3) 防止重复
+    // 3) 防止重复：低沉告警 + 一直震（码移开 1.5 秒自动停）
     if (_cfg.preventDuplicate && _codes.contains(transformed)) {
-      ScanFeedback.vibrate();
+      ScanFeedback.duplicate();
       _showHint('重复扫码：${_clip(transformed)}（已扫过，不重复加入）');
       return;
     }
 
     // 4) 个数上限
     if (_cfg.scanCount > 0 && _codes.length >= _cfg.scanCount) {
-      ScanFeedback.vibrate();
+      ScanFeedback.error();
       _showHint('已达扫码个数上限 ${_cfg.scanCount} 个（可在「配置」里调整）');
       return;
     }
@@ -151,7 +212,6 @@ class _ScanPageState extends State<ScanPage> {
     // ★ 个数 = 1：扫到第一个立即自动返回一行数据，不弹确定。
     if (_cfg.scanCount == 1) {
       _autoReturned = true;
-      ScanFeedback.success();
       Navigator.of(context).pop(List<String>.of(_codes));
       return;
     }
@@ -248,29 +308,34 @@ class _ScanPageState extends State<ScanPage> {
           style: const TextStyle(fontSize: 16),
         ),
         actions: [
-          IconButton(
-            tooltip: _torchOn ? '关闭补光灯' : '打开补光灯',
-            icon: Icon(
-              _torchOn ? Icons.flashlight_on : Icons.flashlight_off,
-              color: _torchOn ? Colors.amberAccent : Colors.white54,
+          if (_cameraRunning)
+            IconButton(
+              tooltip: _torchOn ? '关闭补光灯' : '打开补光灯',
+              icon: Icon(
+                _torchOn ? Icons.flashlight_on : Icons.flashlight_off,
+                color: _torchOn ? Colors.amberAccent : Colors.white54,
+              ),
+              onPressed: () async {
+                try {
+                  await _controller?.toggleTorch();
+                } catch (_) {}
+                if (mounted) setState(() => _torchOn = !_torchOn);
+              },
             ),
-            onPressed: _cameraOk
-                ? () async {
-                    try {
-                      await _controller?.toggleTorch();
-                    } catch (_) {}
-                    if (mounted) setState(() => _torchOn = !_torchOn);
-                  }
-                : null,
-          ),
+          if (_cameraRunning)
+            IconButton(
+              tooltip: '关闭摄像头（省电）',
+              icon: const Icon(Icons.videocam_off, color: Colors.white54),
+              onPressed: _stopCamera,
+            ),
         ],
       ),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          if (_cameraSuspended)
-            const SizedBox.shrink()
-          else if (_cameraOk && _controller != null)
+          // 摄像头组件必须常驻（控制器要先 attach 才能 start），
+          // 但没启动时画面是黑的，由下面的覆盖层挡住。
+          if (_cameraOk && _controller != null)
             MobileScanner(
               controller: _controller,
               onDetect: _onDetect,
@@ -286,9 +351,19 @@ class _ScanPageState extends State<ScanPage> {
           else
             const Center(child: CircularProgressIndicator(color: Colors.white)),
 
-          const Center(
-            child: SizedBox(width: 260, height: 260, child: _Reticle()),
-          ),
+          if (_cameraRunning)
+            const Center(
+              child: SizedBox(width: 260, height: 260, child: _Reticle()),
+            ),
+
+          if (!_cameraRunning && _starting)
+            const Center(child: CircularProgressIndicator(color: Colors.white)),
+
+          if (!_cameraRunning && !_starting && _cameraOk)
+            _CameraOffPanel(
+              starting: _starting,
+              onStart: _startCamera,
+            ),
 
           if (_hint != null)
             Positioned(
@@ -320,7 +395,7 @@ class _ScanPageState extends State<ScanPage> {
             child: _ScannedListPanel(codes: _codes, onTap: _showCodeActions),
           ),
 
-          if (_cameraOk && !_cfg.autoScan && !_manualArmed)
+          if (_cameraRunning && !_cfg.autoScan && !_manualArmed)
             Positioned(
               bottom: 108,
               left: 0,
@@ -356,6 +431,7 @@ class _ScanPageState extends State<ScanPage> {
                   side: BorderSide(color: Colors.white.withValues(alpha: 0.4)),
                 ),
                 onPressed: () async {
+                  final wasRunning = _cameraRunning;
                   setState(() {
                     _paused = true;
                     _cameraSuspended = true;
@@ -365,7 +441,7 @@ class _ScanPageState extends State<ScanPage> {
                   } catch (e) {
                     debugPrint('[扫码模块] 暂停相机失败（忽略）：$e');
                   }
-                  if (!mounted) return;
+                  if (!mounted || !context.mounted) return;
                   await Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) => ScanConfigPage(
@@ -373,15 +449,28 @@ class _ScanPageState extends State<ScanPage> {
                     ),
                   );
                   if (!mounted) return;
+                  ScanFeedback.configure(
+                    sound: _cfg.soundEnabled,
+                    vibrate: _cfg.vibrateEnabled,
+                  );
                   setState(() {
                     _paused = false;
                     _cameraSuspended = false;
+                    _cameraRunning = false;
                     _manualArmed = _cfg.autoScan;
                   });
+                  // 从配置页回来：原来开着就继续开，原来关着就保持关。
+                  if (wasRunning) await _startCamera();
                 },
               ),
               const Spacer(),
-              if (!_cfg.autoScan)
+              if (!_cameraRunning)
+                FilledButton.icon(
+                  icon: const Icon(Icons.videocam, size: 20),
+                  label: Text(_starting ? '打开中…' : '打开摄像头'),
+                  onPressed: _starting ? null : _startCamera,
+                )
+              else if (!_cfg.autoScan)
                 FilledButton.icon(
                   icon: Icon(
                     _manualArmed
@@ -450,6 +539,58 @@ class _ReticlePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 摄像头被手动关掉后的占位面板：点按钮重新打开。
+///
+/// 正常进页面摄像头是自动开的，这里只在你点了「关闭摄像头（省电）」之后出现。
+class _CameraOffPanel extends StatelessWidget {
+  const _CameraOffPanel({required this.starting, required this.onStart});
+
+  final bool starting;
+  final Future<void> Function() onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.black,
+      padding: const EdgeInsets.all(28),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.videocam_off_outlined,
+                size: 64, color: Colors.white24),
+            const SizedBox(height: 16),
+            const Text(
+              '摄像头已关闭',
+              style: TextStyle(
+                  color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '刚才用右上角「关闭摄像头」把它关了（省电）。\n'
+              '要扫码时点下面的按钮重新打开。',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white54, fontSize: 13, height: 1.6),
+            ),
+            const SizedBox(height: 22),
+            FilledButton.icon(
+              icon: const Icon(Icons.videocam, size: 20),
+              label: Text(starting ? '正在打开…' : '打开摄像头'),
+              onPressed: starting ? null : () => onStart(),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              '闪光灯默认关闭，扫码页右上角的手电筒图标可临时打开',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _CameraErrorView extends StatelessWidget {
