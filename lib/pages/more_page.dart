@@ -7,6 +7,7 @@ import '../widgets/section_card.dart';
 import '../widgets/version_dialog.dart';
 import 'debug_page.dart';
 import 'platform_page.dart';
+import 'rssi_page.dart';
 
 class MorePage extends StatelessWidget {
   const MorePage({
