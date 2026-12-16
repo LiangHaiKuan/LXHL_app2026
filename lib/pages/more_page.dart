@@ -58,6 +58,30 @@ class MorePage extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         SectionCard(
+          title: '查询',
+          child: Column(
+            children: [
+              DebugZone(
+                name: '4G信号查询入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.signal_cellular_alt),
+                  title: const Text('4G信号查询'),
+                  subtitle: const Text('近 2 小时 4G 信号变化：折线图 + 15 分钟数据表'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => RssiQueryPage(api: api),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
           title: '诊断',
           child: Column(
             children: [

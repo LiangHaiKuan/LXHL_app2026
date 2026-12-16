@@ -289,6 +289,55 @@ class ApiClient {
     );
   }
 
+  /// 查询设备最近 [hours] 小时所有 `dataType=002` 心跳的 4G 信号值，按时间升序。
+  ///
+  /// 心跳日志接口**不支持按时间过滤**（实测带 createTime / beginTime 参数
+  /// total 不变），所以按页倒序拉取、客户端截到 `now - hours` 窗口内。
+  /// 设备约 5 分钟一条 002，2 小时约 24 条；每页 100 条约 1 页就够。
+  Future<List<RssiPoint>> queryRssiHistory({
+    required String sn,
+    int hours = 2,
+  }) async {
+    final cutoff = DateTime.now().millisecondsSinceEpoch - hours * 3600 * 1000;
+    final points = <RssiPoint>[];
+    final seen = <int>{};
+    const pageSize = 100;
+    for (var page = 1; page <= 10; page++) {
+      final json = await _requestAny(
+        'GET',
+        ApiPath.heartbeatPage,
+        query: {
+          ApiParam.pageNo: page,
+          ApiParam.pageSize: pageSize,
+          PlatformField.sn: sn,
+        },
+      );
+      final rows = _rows(json);
+      if (rows.isEmpty) break;
+      var oldest = 0;
+      for (final row in rows) {
+        final timeMs = PlatformReader.asIntOr(row[PlatformField.createTime], 0);
+        if (oldest == 0 || timeMs < oldest) oldest = timeMs;
+        if (timeMs < cutoff) continue;
+        final id = PlatformReader.asIntOr(row[PlatformField.id], 0);
+        if (id > 0 && !seen.add(id)) continue;
+        final payload = parseRawPayload(row[PlatformField.rawPayload]);
+        if (payload[PlatformField.dataType]?.toString() != HeartbeatType.full) {
+          continue;
+        }
+        final rssi = PlatformReader.asInt(payload[PlatformField.rssi]);
+        if (rssi == null) continue;
+        points.add(RssiPoint(timeMs: timeMs, rssi: rssi, heartbeatId: id));
+      }
+      if (oldest < cutoff || rows.length < pageSize) break;
+    }
+    points.sort((a, b) => a.timeMs.compareTo(b.timeMs));
+    AppLogger.instance.info(
+      '4G信号历史：$sn 近 $hours 小时取到 ${points.length} 条 002 心跳',
+    );
+    return points;
+  }
+
   /// 设备台账接口：`/iot/my-device/page`。
   ///
   /// 注意它**不支持 `sn` 过滤**（传了会返回 total=0），只支持 `deviceNo`。

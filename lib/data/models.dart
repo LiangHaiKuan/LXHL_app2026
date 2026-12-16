@@ -352,3 +352,20 @@ class CommandBatchRecord {
         rows: List<Map<String, dynamic>>.from(json['rows'] ?? const []),
       );
 }
+
+/// 一条完整心跳（dataType=002）里的 4G 信号记录。
+///
+/// 心跳日志 `/iot/heartbeat-log/page` 的关键字段：
+/// - `timeMs`：服务端记录的 createTime（毫秒，字符串/数字兼容）
+/// - `rssi`：rawPayload 里的 `4g_rssi`，0~31 档位，越大越好
+class RssiPoint {
+  const RssiPoint({
+    required this.timeMs,
+    required this.rssi,
+    this.heartbeatId = 0,
+  });
+
+  final int timeMs;
+  final int rssi;
+  final int heartbeatId;
+}
