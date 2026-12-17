@@ -5,6 +5,7 @@ import '../core/platform_config.dart';
 import '../data/api_client.dart';
 import '../widgets/section_card.dart';
 import '../widgets/version_dialog.dart';
+import 'batch_signal_page.dart';
 import 'debug_page.dart';
 import 'platform_page.dart';
 import 'rssi_page.dart';
@@ -75,6 +76,23 @@ class MorePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => RssiQueryPage(api: api),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              DebugZone(
+                name: '整批次信号查询入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.query_stats),
+                  title: const Text('整批次信号查询'),
+                  subtitle: const Text('导入批次 SM 码：平均信号趋势 / 落后设备 / 剧烈波动 / 基站压力预警'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => BatchSignalPage(api: api),
                     ),
                   ),
                 ),

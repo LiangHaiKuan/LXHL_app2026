@@ -412,3 +412,30 @@ class LedgerDeviceStatusPage {
   final List<LedgerDeviceStatus> rows;
   final int total;
 }
+
+/// 一条 `dataType=002` 心跳里取出的 4G 信号样本（批量信号分析用）。
+///
+/// `4g_rssi` 是模组信号档位 0~31（越大越好）；部分模组在无信号/未入网时
+/// 会上报 `99` 等哨兵值，所以这里只保留 0~31 的有效值。
+class HeartbeatSignalSample {
+  const HeartbeatSignalSample({
+    required this.sn,
+    required this.timeMs,
+    required this.rssi,
+  });
+
+  final String sn;
+  final int timeMs;
+  final int rssi;
+}
+
+/// 心跳日志一页的批量读取结果。
+class HeartbeatLogPage {
+  const HeartbeatLogPage({required this.samples, required this.total});
+
+  /// 本页里筛出来的有效 `dataType=002` 信号样本（已过滤非 002 / 无 rssi / 哨兵值）。
+  final List<HeartbeatSignalSample> samples;
+
+  /// 服务端按时间条件返回的总条数（含 001 / 无信号样本）。
+  final int total;
+}

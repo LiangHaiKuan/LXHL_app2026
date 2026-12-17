@@ -306,11 +306,56 @@ class ApiClient {
     );
   }
 
+  /// 按租户 + 时间窗口读取心跳日志的一页（新→旧），供整批信号分析使用。
+  ///
+  /// `/iot/heartbeat-log/page` 支持 `beginTime` / `endTime`（`yyyy-MM-dd HH:mm:ss`），
+  /// 且不带 `sn` 时返回该租户**全部设备**的心跳；每页最大 200 条。
+  /// 这里只保留 `dataType=002` 且 `4g_rssi` 在 0~31 的样本，过滤 001 与哨兵值（如 99），
+  /// 既省内存也避免把无效值算进均值。
+  Future<HeartbeatLogPage> fetchHeartbeatWindowPage({
+    required int tenantId,
+    required String beginTime,
+    required String endTime,
+    required int pageNo,
+    int pageSize = 200,
+  }) async {
+    final json = await _requestAny(
+      'GET',
+      ApiPath.heartbeatPage,
+      query: {
+        ApiParam.pageNo: pageNo,
+        ApiParam.pageSize: pageSize,
+        ApiParam.beginTime: beginTime,
+        ApiParam.endTime: endTime,
+      },
+      visitTenantId: tenantId,
+    );
+    final data = PlatformReader.asMap(json[PlatformField.data]);
+    final rows = PlatformReader.asRows(data[PlatformField.list]);
+    final total = PlatformReader.asIntOr(data[PlatformField.total], 0);
+    final samples = <HeartbeatSignalSample>[];
+    for (final row in rows) {
+      final sn = PlatformReader.asString(row[PlatformField.sn]);
+      if (sn.isEmpty) continue;
+      final payload = parseRawPayload(row[PlatformField.rawPayload]);
+      if (payload[PlatformField.dataType]?.toString() != HeartbeatType.full) {
+        continue;
+      }
+      final rssi = PlatformReader.asInt(payload[PlatformField.rssi]);
+      if (rssi == null || rssi < 0 || rssi > 31) continue;
+      final timeMs = PlatformReader.asIntOr(row[PlatformField.createTime], 0);
+      if (timeMs <= 0) continue;
+      samples.add(HeartbeatSignalSample(sn: sn, timeMs: timeMs, rssi: rssi));
+    }
+    return HeartbeatLogPage(samples: samples, total: total);
+  }
+
   /// 查询设备最近 [hours] 小时所有 `dataType=002` 心跳的 4G 信号值，按时间升序。
   ///
-  /// 心跳日志接口**不支持按时间过滤**（实测带 createTime / beginTime 参数
-  /// total 不变），所以按页倒序拉取、客户端截到 `now - hours` 窗口内。
-  /// 设备约 5 分钟一条 002，2 小时约 24 条；每页 100 条约 1 页就够。
+  /// 单台查询按 `sn` 倒序拉取、客户端截到 `now - hours` 窗口内（2 小时约 1 页就够）。
+  /// 注：心跳日志接口其实支持 `beginTime/endTime`（`yyyy-MM-dd HH:mm:ss`），
+  /// 但早先用 `createTime` 等参数探测时 total 不变，误以为不支持；整批查询已改用
+  /// `fetchHeartbeatWindowPage()` 带时间过滤 + 不传 sn 拉整租户。
   Future<List<RssiPoint>> queryRssiHistory({
     required String sn,
     int hours = 2,

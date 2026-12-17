@@ -58,6 +58,10 @@ class ApiParam {
   static const pageNo = 'pageNo';
   static const pageSize = 'pageSize';
 
+  /// 心跳日志时间过滤（`yyyy-MM-dd HH:mm:ss`，服务端按时区解析）。
+  static const beginTime = 'beginTime';
+  static const endTime = 'endTime';
+
   /// 音频下载的资源类型（录音切片）。
   static const refType = 'refType';
   static const refTypeSlice = 'SLICE';
