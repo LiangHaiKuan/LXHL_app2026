@@ -8,6 +8,7 @@ import '../widgets/version_dialog.dart';
 import 'debug_page.dart';
 import 'platform_page.dart';
 import 'rssi_page.dart';
+import 'stop_recording_page.dart';
 
 class MorePage extends StatelessWidget {
   const MorePage({
@@ -74,6 +75,30 @@ class MorePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => RssiQueryPage(api: api),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '批量操作',
+          child: Column(
+            children: [
+              DebugZone(
+                name: '所有设备停止录音入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.stop_circle_outlined),
+                  title: const Text('所有设备停止录音'),
+                  subtitle: const Text('导入 Excel/CSV 批量 SM 码：在线且录音中的设备统一下发「结束录音」'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => StopRecordingPage(api: api),
                     ),
                   ),
                 ),

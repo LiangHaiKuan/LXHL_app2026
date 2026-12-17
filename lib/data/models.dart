@@ -369,3 +369,46 @@ class RssiPoint {
   final int rssi;
   final int heartbeatId;
 }
+
+/// 设备台账（`/iot/my-device/page`）里一台设备的批量操作状态。
+///
+/// 台账一行就是一台设备的最新快照，批量读（200 条/页）比逐台查心跳快两个量级。
+/// - `lastHeartbeatTime`：最新心跳的服务器时间（`yyyy-MM-dd HH:mm:ss`）
+/// - `lastStatusJson.recordStatus`：最新 002 心跳里的录音状态（1=录音中，0=未录音）
+class LedgerDeviceStatus {
+  const LedgerDeviceStatus({
+    required this.sn,
+    required this.deviceId,
+    required this.tenantId,
+    required this.deviceNo,
+    required this.lastHeartbeatTime,
+    required this.lastHeartbeatMs,
+    required this.onlineStatus,
+    required this.recordStatus,
+    required this.recordMode,
+    this.rssi,
+  });
+
+  final String sn;
+  final int deviceId;
+  final int tenantId;
+  final String deviceNo;
+  final String lastHeartbeatTime;
+
+  /// `lastHeartbeatTime` 解析后的本机毫秒时间戳；0 表示缺失或解析失败。
+  final int lastHeartbeatMs;
+  final int onlineStatus;
+
+  /// 1=录音中，0=未录音，-1=台账没有 status（未知）。
+  final int recordStatus;
+  final int recordMode;
+  final int? rssi;
+}
+
+/// 设备台账的一页结果。
+class LedgerDeviceStatusPage {
+  const LedgerDeviceStatusPage({required this.rows, required this.total});
+
+  final List<LedgerDeviceStatus> rows;
+  final int total;
+}

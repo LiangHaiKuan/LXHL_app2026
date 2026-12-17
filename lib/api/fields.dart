@@ -53,6 +53,9 @@ class PlatformField {
   /// 录音状态，语义见 [RecordStatus]。
   static const recordStatus = 'recordStatus';
 
+  /// 录音模式：`0=REC_OFFLINE`（开机不录）、`1=REC_ONLINE`（开机自动录）。
+  static const recordMode = 'recordMode';
+
   // ---- 录音行 ----
   static const fileName = 'fileName';
   static const sampleRate = 'sampleRate';

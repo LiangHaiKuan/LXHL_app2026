@@ -34,6 +34,9 @@ class ApiPath {
 
   /// 录音文件下载（返回二进制流）。
   static const audioDownload = '/iot/audio/download';
+
+  /// 租户简表（批量读设备台账时按租户分页）。
+  static const tenantSimpleList = '/system/tenant/simple-list';
 }
 
 /// HTTP 头名。

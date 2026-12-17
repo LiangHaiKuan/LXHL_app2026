@@ -66,6 +66,23 @@ class DispatchOutcome {
   Map<String, dynamic> get raw => data;
 }
 
+/// 批量「结束录音」接口返回的统计（平台 data 里的 success / failed）。
+class StopBatchOutcome {
+  const StopBatchOutcome({
+    required this.success,
+    required this.failed,
+    required this.platformName,
+    required this.platformId,
+  });
+
+  final int success;
+  final int failed;
+  final String platformName;
+  final String platformId;
+
+  int get total => success + failed;
+}
+
 /// 平台 API 门面。
 class ApiClient {
   ApiClient({List<PlatformConfig>? platforms})
@@ -383,6 +400,158 @@ class ApiClient {
     }
     AppLogger.instance.info('设备台账已缓存 ${rows.length} 台（租户 ${tenantId ?? '-'}）');
     return rows;
+  }
+
+  /// 平台租户 id 列表。设备台账按租户隔离，批量读台账前先拿租户清单。
+  Future<List<int>> listTenantIds() async {
+    final json = await _requestAny('GET', ApiPath.tenantSimpleList);
+    final raw = json[PlatformField.data];
+    final out = <int>[];
+    void addId(Object? value) {
+      final id = PlatformReader.asInt(PlatformReader.asMap(value)[PlatformField.id]);
+      if (id != null && id > 0 && !out.contains(id)) out.add(id);
+    }
+
+    if (raw is List) {
+      for (final item in raw) {
+        addId(item);
+      }
+    } else if (raw is Map) {
+      for (final item in PlatformReader.asRows(raw[PlatformField.list])) {
+        addId(item);
+      }
+    }
+    return out;
+  }
+
+  /// 读取某租户设备台账的一页（平台每页上限 200 条）。
+  ///
+  /// 台账行带最新心跳时间与 `lastStatusJson`（含 recordStatus），
+  /// 批量操作时按页读全量再按导入的 SM 码匹配，避免逐台发请求。
+  Future<LedgerDeviceStatusPage> fetchLedgerPage({
+    required int tenantId,
+    required int pageNo,
+    int pageSize = 200,
+  }) async {
+    final json = await _requestAny(
+      'GET',
+      ApiPath.deviceLedgerPage,
+      query: {ApiParam.pageNo: pageNo, ApiParam.pageSize: pageSize},
+      visitTenantId: tenantId,
+    );
+    final data = PlatformReader.asMap(json[PlatformField.data]);
+    final rows = PlatformReader.asRows(data[PlatformField.list]);
+    final total = PlatformReader.asIntOr(data[PlatformField.total], 0);
+    return LedgerDeviceStatusPage(
+      rows: rows.map((row) => _parseLedgerStatus(row, tenantId)).toList(),
+      total: total,
+    );
+  }
+
+  LedgerDeviceStatus _parseLedgerStatus(Map<String, dynamic> row, int tenantId) {
+    var status = const <String, dynamic>{};
+    final rawStatus = row[PlatformField.lastStatusJson];
+    if (rawStatus is Map) {
+      status = Map<String, dynamic>.from(rawStatus);
+    } else if (rawStatus is String && rawStatus.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawStatus);
+        if (decoded is Map) status = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    final hbText = row[PlatformField.lastHeartbeatTime]?.toString() ?? '';
+    var hbMs = 0;
+    if (hbText.trim().isNotEmpty) {
+      final dt = DateTime.tryParse(hbText.trim().replaceFirst(' ', 'T'));
+      hbMs = dt?.millisecondsSinceEpoch ?? 0;
+    }
+    final rowTenant = PlatformReader.asInt(row[PlatformField.tenantId]) ?? tenantId;
+    return LedgerDeviceStatus(
+      sn: PlatformReader.asString(row[PlatformField.sn]),
+      deviceId: PlatformReader.asIntOr(row[PlatformField.id], 0),
+      tenantId: rowTenant <= 0 ? tenantId : rowTenant,
+      deviceNo: PlatformReader.asString(row[PlatformField.deviceNo]),
+      lastHeartbeatTime: hbText,
+      lastHeartbeatMs: hbMs,
+      onlineStatus: PlatformReader.asIntOr(
+        row[PlatformField.onlineStatus],
+        OnlineStatus.offline,
+      ),
+      recordStatus: PlatformReader.asIntOr(
+        status[PlatformField.recordStatus],
+        RecordStatus.unknown,
+      ),
+      recordMode: PlatformReader.asIntOr(status[PlatformField.recordMode], -1),
+      rssi: PlatformReader.asInt(status[PlatformField.rssi]),
+    );
+  }
+
+  /// 批量下发「结束录音」：平台 `deviceIds` 支持一次传多台设备，
+  /// 返回 success / failed 计数（回执表按台各写一条记录）。
+  ///
+  /// 下发类 POST 不自动重试/换平台，避免重复执行或扩大副作用；
+  /// 传多台时由服务层分组、限量分批。
+  Future<StopBatchOutcome> sendStopRecordingBatch({
+    required List<int> deviceIds,
+    required int tenantId,
+  }) async {
+    if (deviceIds.isEmpty) {
+      return const StopBatchOutcome(
+        success: 0,
+        failed: 0,
+        platformName: '',
+        platformId: '',
+      );
+    }
+    final order = <int>[
+      _primaryIndex,
+      for (var i = 0; i < _sessions.length; i++)
+        if (i != _primaryIndex) i,
+    ];
+    Object? lastError;
+    for (final idx in order) {
+      final s = _sessions[idx];
+      if (!s.usable) continue;
+      try {
+        final json = await s.request(
+          'POST',
+          ApiPath.sendCommand,
+          body: {
+            PlatformField.deviceIds: deviceIds,
+            PlatformField.command: '结束录音',
+            PlatformField.params: '',
+          },
+          visitTenantId: tenantId,
+        );
+        final data = PlatformReader.asMap(json[PlatformField.data]);
+        return StopBatchOutcome(
+          success: PlatformReader.asIntOr(data[PlatformField.success], 0),
+          failed: PlatformReader.asIntOr(data[PlatformField.failed], 0),
+          platformName: s.cfg.displayName,
+          platformId: s.cfg.id,
+        );
+      } catch (e) {
+        lastError = e;
+        AppLogger.instance.error('批量结束录音失败（${s.cfg.displayName}）：$e');
+      }
+    }
+    throw lastError is ApiException
+        ? lastError
+        : ApiException('批量结束录音失败：$lastError');
+  }
+
+  /// 按租户读取最近指令回执（批量下发部分失败时用来定位哪几台失败及原因）。
+  Future<List<Map<String, dynamic>>> queryRecentCommands({
+    required int tenantId,
+    int pageSize = 200,
+  }) async {
+    final json = await _requestAny(
+      'GET',
+      ApiPath.commandPage,
+      query: {ApiParam.pageNo: 1, ApiParam.pageSize: pageSize},
+      visitTenantId: tenantId,
+    );
+    return _rows(json);
   }
 
   Future<List<RecordingInfo>> queryRecordings(

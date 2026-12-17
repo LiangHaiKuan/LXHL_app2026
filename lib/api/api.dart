@@ -21,6 +21,6 @@ library;
 
 export 'endpoints.dart';
 export 'fields.dart';
-export 'gateway.dart' show ApiClient, DispatchOutcome;
+export 'gateway.dart' show ApiClient, DispatchOutcome, StopBatchOutcome;
 export 'parsing.dart' show HeartbeatSnapshot;
 export 'transport.dart' show ApiException;
