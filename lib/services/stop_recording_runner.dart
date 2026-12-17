@@ -545,9 +545,11 @@ class StopRecordingRunner {
         bySn[sn] = row;
       }
     }
+    var matched = false;
     for (final entry in chunk.entries) {
       final row = bySn[entry.sn];
       if (row == null) continue;
+      matched = true;
       final ack = CommandAck.fromJson(row);
       if (ack.failed) {
         entry.ok = false;
