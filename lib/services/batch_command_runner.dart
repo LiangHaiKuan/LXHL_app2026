@@ -561,6 +561,7 @@ class BatchCommandRunner {
     ));
     _log(summary);
     return BatchCommandResult(
+      commandLabel: option.label,
       imported: sns.length,
       found: foundCount,
       target: targetCount,
