@@ -427,10 +427,10 @@ class _TableShell extends StatelessWidget {
   const _TableShell({
     required this.totalWidth,
     required this.header,
+    required this.headerWidths,
     required this.rows,
     required this.rowHeight,
     this.emptyText = '暂无数据',
-    this.maxVisibleRows = 8,
   });
 
   final double totalWidth;
@@ -439,7 +439,8 @@ class _TableShell extends StatelessWidget {
   final List<Widget> rows;
   final double rowHeight;
   final String emptyText;
-  final int maxVisibleRows;
+
+  static const int _maxVisibleRows = 8;
 
   @override
   Widget build(BuildContext context) {
@@ -450,7 +451,7 @@ class _TableShell extends StatelessWidget {
       );
     }
     const headerHeight = 34.0;
-    final visible = math.min(rows.length, maxVisibleRows);
+    final visible = math.min(rows.length, _maxVisibleRows);
     final height = headerHeight + visible * rowHeight + 2;
     // header 参数在构建行时用于列宽（见各表 build）；这里只用它生成标题行。
     return Container(

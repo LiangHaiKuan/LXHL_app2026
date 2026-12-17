@@ -483,7 +483,7 @@ BatchSignalResult analyzeBatchSignal({
       for (var i = 1; i < times.length; i++) {
         final gap = times[i] - times[i - 1];
         if (gap <= 0 || gap > 30 * 60 * 1000) continue;
-        final d = (map![times[i]]! - map[times[i - 1]]!).abs();
+        final d = (map[times[i]]! - map[times[i - 1]]!).abs();
         if (d >= 6) jumps++;
       }
     }
