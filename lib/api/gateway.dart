@@ -66,17 +66,19 @@ class DispatchOutcome {
   Map<String, dynamic> get raw => data;
 }
 
-/// 批量「结束录音」接口返回的统计（平台 data 里的 success / failed）。
-class StopBatchOutcome {
-  const StopBatchOutcome({
+/// 批量标准指令下发接口返回的统计（平台 data 里的 success / failed）。
+class CommandBatchOutcome {
+  const CommandBatchOutcome({
     required this.success,
     required this.failed,
+    required this.command,
     required this.platformName,
     required this.platformId,
   });
 
   final int success;
   final int failed;
+  final String command;
   final String platformName;
   final String platformId;
 
@@ -531,19 +533,22 @@ class ApiClient {
     );
   }
 
-  /// 批量下发「结束录音」：平台 `deviceIds` 支持一次传多台设备，
-  /// 返回 success / failed 计数（回执表按台各写一条记录）。
+  /// 批量下发标准指令：平台 `deviceIds` 支持一次传多台（实测 200~500 台/次
+  /// 均可受理），返回 success / failed 计数并逐台写入指令回执。
   ///
   /// 下发类 POST 不自动重试/换平台，避免重复执行或扩大副作用；
   /// 传多台时由服务层分组、限量分批。
-  Future<StopBatchOutcome> sendStopRecordingBatch({
+  Future<CommandBatchOutcome> sendStandardCommandBatch({
     required List<int> deviceIds,
+    required String command,
+    String params = '',
     required int tenantId,
   }) async {
     if (deviceIds.isEmpty) {
-      return const StopBatchOutcome(
+      return CommandBatchOutcome(
         success: 0,
         failed: 0,
+        command: command,
         platformName: '',
         platformId: '',
       );
@@ -563,27 +568,45 @@ class ApiClient {
           ApiPath.sendCommand,
           body: {
             PlatformField.deviceIds: deviceIds,
-            PlatformField.command: '结束录音',
-            PlatformField.params: '',
+            PlatformField.command: command,
+            PlatformField.params: params,
           },
           visitTenantId: tenantId,
         );
         final data = PlatformReader.asMap(json[PlatformField.data]);
-        return StopBatchOutcome(
-          success: PlatformReader.asIntOr(data[PlatformField.success], 0),
-          failed: PlatformReader.asIntOr(data[PlatformField.failed], 0),
+        final success = PlatformReader.asIntOr(data[PlatformField.success], 0);
+        final failed = PlatformReader.asIntOr(data[PlatformField.failed], 0);
+        AppLogger.instance.command(
+          '批量指令 $command | ${deviceIds.length} 台 | 平台=${s.cfg.displayName} | '
+          'success=$success failed=$failed',
+        );
+        return CommandBatchOutcome(
+          success: success,
+          failed: failed,
+          command: command,
           platformName: s.cfg.displayName,
           platformId: s.cfg.id,
         );
       } catch (e) {
         lastError = e;
-        AppLogger.instance.error('批量结束录音失败（${s.cfg.displayName}）：$e');
+        AppLogger.instance.error('批量指令 $command 失败（${s.cfg.displayName}）：$e');
       }
     }
     throw lastError is ApiException
         ? lastError
-        : ApiException('批量结束录音失败：$lastError');
+        : ApiException('批量指令 $command 失败：$lastError');
   }
+
+  /// 批量下发「结束录音」（兼容旧调用）。
+  Future<CommandBatchOutcome> sendStopRecordingBatch({
+    required List<int> deviceIds,
+    required int tenantId,
+  }) =>
+      sendStandardCommandBatch(
+        deviceIds: deviceIds,
+        command: '结束录音',
+        tenantId: tenantId,
+      );
 
   /// 按租户读取最近指令回执（批量下发部分失败时用来定位哪几台失败及原因）。
   Future<List<Map<String, dynamic>>> queryRecentCommands({

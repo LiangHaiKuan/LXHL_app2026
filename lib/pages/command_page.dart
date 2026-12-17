@@ -250,9 +250,14 @@ class _CommandPageState extends State<CommandPage> {
   @override
   Widget build(BuildContext context) {
     final batch = _selectedBatch;
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('一台设备指令下发'),
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
         SectionCard(
           title: '输入容器',
           child: Column(
@@ -408,7 +413,8 @@ class _CommandPageState extends State<CommandPage> {
             ],
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 }

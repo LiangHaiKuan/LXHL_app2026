@@ -5,7 +5,9 @@ import '../core/platform_config.dart';
 import '../data/api_client.dart';
 import '../widgets/section_card.dart';
 import '../widgets/version_dialog.dart';
+import 'batch_command_page.dart';
 import 'batch_signal_page.dart';
+import 'command_page.dart';
 import 'debug_page.dart';
 import 'platform_page.dart';
 import 'rssi_page.dart';
@@ -93,6 +95,47 @@ class MorePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => BatchSignalPage(api: api),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '指令下发',
+          child: Column(
+            children: [
+              DebugZone(
+                name: '一台设备指令下发入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.send),
+                  title: const Text('一台设备指令下发'),
+                  subtitle: const Text('输入/扫码 SM 码逐台下发并等待设备应答，支持主动心跳与自定义指令'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CommandPage(api: api),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              DebugZone(
+                name: '整批设备指令下发入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.dynamic_feed),
+                  title: const Text('整批设备指令下发'),
+                  subtitle: const Text('导入 Excel/CSV 批量 SM 码：下发录音/结束录音/录音模式/关机/重启，1 万台约 1 分钟'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => BatchCommandPage(api: api),
                     ),
                   ),
                 ),

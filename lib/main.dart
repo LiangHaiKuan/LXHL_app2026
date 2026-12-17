@@ -10,7 +10,6 @@ import 'data/record_store.dart';
 import 'debug/debug_base.dart';
 import 'pages/aging_page.dart';
 import 'pages/c3_test_page.dart';
-import 'pages/command_page.dart';
 import 'pages/debug_page.dart';
 import 'pages/more_page.dart';
 import 'pages/ship_page.dart';
@@ -179,7 +178,6 @@ class _HomeShellState extends State<HomeShell> {
       C3TestPage(api: _api),
       AgingPage(api: _api),
       ShipPage(api: _api),
-      CommandPage(api: _api),
       MorePage(api: _api, onPlatformsChanged: _reloadPlatforms),
     ];
     final enabled = PlatformStore.instance.enabledPlatforms;
@@ -201,7 +199,7 @@ class _HomeShellState extends State<HomeShell> {
         ),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         // 右上角固定三个点：调试 + 版本。
-        // 放 AppBar 里而不是页面里，五个 tab 切来切去它都固定在右上角。
+        // 放 AppBar 里而不是页面里，四个 tab 切来切去它都固定在右上角。
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
@@ -249,7 +247,6 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.memory), label: 'PCB测试'),
           NavigationDestination(icon: Icon(Icons.science_outlined), label: '老化验收'),
           NavigationDestination(icon: Icon(Icons.local_shipping_outlined), label: '发货'),
-          NavigationDestination(icon: Icon(Icons.send), label: '指令下发'),
           NavigationDestination(icon: Icon(Icons.more_horiz), label: '更多'),
         ],
       ),
