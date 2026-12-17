@@ -43,6 +43,7 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
   bool _running = false;
   bool _sharing = false;
   SignalWindowOption _option = SignalWindowOption.defaults.first;
+  bool _onlyOnline = true;
   BatchSignalRunner? _runner;
   BatchSignalProgress? _progress;
   BatchSignalResult? _result;
@@ -150,7 +151,11 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
       );
     });
     try {
-      final result = await runner.run(_sns, option: _option);
+      final result = await runner.run(
+        _sns,
+        option: _option,
+        onlyOnline: _onlyOnline,
+      );
       if (!mounted) return;
       setState(() {
         _result = result;
@@ -315,7 +320,25 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
               isDense: true,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text(
+              '只查询在线设备（默认开）',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+            subtitle: const Text(
+              '离线/关机设备不参与平均、中位数、落后/波动和覆盖率统计，也不在结果里显示；'
+              '每个时间格只算有 002 心跳的设备，关机时段不补 0。',
+              style: TextStyle(fontSize: 11.5, height: 1.5),
+            ),
+            value: _onlyOnline,
+            onChanged: _running
+                ? null
+                : (v) => setState(() => _onlyOnline = v),
+          ),
+          const SizedBox(height: 6),
           FilledButton.icon(
             onPressed: (_running || _sns.isEmpty) ? null : _start,
             style: FilledButton.styleFrom(
@@ -520,6 +543,9 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
             children: [
               _chip('导入', '${r.importedCount}', const Color(0xFF1565C0)),
               _chip('台账匹配', '${r.matchedCount}', const Color(0xFF1565C0)),
+              _chip('统计口径', r.onlyOnline ? '仅在线' : '全部', const Color(0xFF2E7D32)),
+              if (r.onlyOnline && r.filteredOfflineCount > 0)
+                _chip('过滤离线', '${r.filteredOfflineCount} 台', Colors.blueGrey),
               _chip('窗口有002', '${r.dataDeviceCount}', const Color(0xFF00695C)),
               _chip('当前在线', '${r.onlineNow}', const Color(0xFF2E7D32)),
               _chip('整批中位数', r.batchMedian.toStringAsFixed(1), const Color(0xFF00695C)),
@@ -530,6 +556,15 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
             ],
           ),
           const SizedBox(height: 8),
+          if (r.onlyOnline) ...[
+            Text(
+              '统计口径：仅在线设备'
+              '${r.filteredOfflineCount > 0 ? '（已过滤离线/关机 ${r.filteredOfflineCount} 台，不参与任何统计与显示）' : ''}；'
+              '每个时间格只算该格内上报了 002 心跳的设备。',
+              style: const TextStyle(fontSize: 11.5, color: Colors.black54, height: 1.5),
+            ),
+            const SizedBox(height: 4),
+          ],
           Text(
             '整批同步性：${r.syncLabel}（平均同向比 ${(r.syncAvg * 100).round()}%）',
             style: const TextStyle(fontSize: 12, color: Colors.black87, height: 1.5),

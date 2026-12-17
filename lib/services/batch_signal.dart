@@ -195,6 +195,8 @@ class BatchSignalResult {
     required this.windowEndMs,
     required this.importedCount,
     required this.matchedCount,
+    required this.onlyOnline,
+    required this.filteredOfflineCount,
     required this.dataDeviceCount,
     required this.onlineNow,
     required this.buckets,
@@ -227,6 +229,12 @@ class BatchSignalResult {
 
   /// 台账里匹配到的设备数。
   final int matchedCount;
+
+  /// 是否只统计在线设备（开关默认开）。
+  final bool onlyOnline;
+
+  /// 因离线/关机被过滤掉、不参与统计与显示的设备数。
+  final int filteredOfflineCount;
 
   /// 窗口内至少有一条有效 002 的设备数。
   final int dataDeviceCount;
@@ -339,6 +347,7 @@ BatchSignalResult analyzeBatchSignal({
   required int windowHours,
   int? bucketMinutes,
   DateTime? now,
+  bool onlyOnline = true,
   bool sampled = false,
   double sampleRate = 1,
   int totalRows = 0,
@@ -358,10 +367,29 @@ BatchSignalResult analyzeBatchSignal({
     if (sn.isNotEmpty && snSet.add(sn)) sns.add(sn);
   }
 
-  // 1. 收集窗口内、属于导入 SM 码的样本（同一设备同一时间戳去重）。
+  // 0. 在线判定（台账最近心跳 5 分钟内）与统计对象筛选。
+  //    `onlyOnline=true` 时：关机/离线设备的信号按 0/缺失处理，混进平均值、中位数、
+  //    落后设备与覆盖率会把整批统计带偏，所以整台设备直接不参与统计、也不在结果里显示；
+  //    每个时间格本来就只算有 002 心跳的设备，关机时段不会补 0。
+  bool isOnline(String sn) {
+    final row = ledger[sn];
+    final hbMs = row?.lastHeartbeatMs ?? 0;
+    return row != null && hbMs > 0 && (nowMs - hbMs) <= 300 * 1000;
+  }
+
+  final allMatchedCount = sns.where((sn) => ledger.containsKey(sn)).length;
+  final statSns = onlyOnline
+      ? sns.where((sn) => ledger.containsKey(sn) && isOnline(sn)).toList()
+      : sns;
+  final statSet = statSns.toSet();
+  final filteredOfflineCount = onlyOnline
+      ? sns.where((sn) => ledger.containsKey(sn) && !isOnline(sn)).length
+      : 0;
+
+  // 1. 收集窗口内、属于统计对象的样本（同一设备同一时间戳去重）。
   final pointsBySn = <String, Map<int, int>>{};
   for (final s in samples) {
-    if (!snSet.contains(s.sn)) continue;
+    if (!statSet.contains(s.sn)) continue;
     if (s.timeMs < startMs || s.timeMs > nowMs) continue;
     pointsBySn.putIfAbsent(s.sn, () => <int, int>{})[s.timeMs] = s.rssi;
   }
@@ -388,8 +416,8 @@ BatchSignalResult analyzeBatchSignal({
     }
   }
 
-  final matchedCount = sns.where((sn) => ledger.containsKey(sn)).length;
-  final coverageBase = matchedCount > 0 ? matchedCount : sns.length;
+  final matchedCount = allMatchedCount;
+  final coverageBase = statSns.length;
 
   // 3. 逐格统计。
   final buckets = <SignalBucketStat>[];
@@ -442,7 +470,7 @@ BatchSignalResult analyzeBatchSignal({
   final devices = <SignalDeviceStat>[];
   final withData = <SignalDeviceStat>[];
   final deviceData = <String, SignalDeviceStat>{}; // 先记录中位数等，后面回填判定
-  for (final sn in sns) {
+  for (final sn in statSns) {
     final row = ledger[sn];
     final map = pointsBySn[sn];
     final times = map?.keys.toList() ?? <int>[];
@@ -734,6 +762,8 @@ BatchSignalResult analyzeBatchSignal({
     windowEndMs: nowMs,
     importedCount: sns.length,
     matchedCount: matchedCount,
+    onlyOnline: onlyOnline,
+    filteredOfflineCount: filteredOfflineCount,
     dataDeviceCount: withData.length,
     onlineNow: finalDevices.where((d) => d.onlineNow).length,
     buckets: buckets,
@@ -858,6 +888,7 @@ class BatchSignalRunner {
   Future<BatchSignalResult> run(
     List<String> rawSns, {
     required SignalWindowOption option,
+    bool onlyOnline = true,
   }) async {
     final timer = Stopwatch()..start();
     final sns = <String>[];
@@ -1151,6 +1182,7 @@ class BatchSignalRunner {
       windowHours: option.hours,
       bucketMinutes: option.bucketMinutes,
       now: now,
+      onlyOnline: onlyOnline,
       sampled: sampled,
       sampleRate: rate,
       totalRows: totalRows,
@@ -1159,7 +1191,8 @@ class BatchSignalRunner {
       elapsed: timer.elapsed,
     );
 
-    final summary = '完成：导入 ${sns.length} 个 SM 码，台账匹配 ${found.length} 台，'
+    final summary = '完成：导入 ${sns.length} 个 SM 码，台账匹配 ${found.length} 台'
+        '${onlyOnline ? '（已过滤离线/关机 ${result.filteredOfflineCount} 台）' : ''}，'
         '窗口内有 002 心跳 ${result.dataDeviceCount} 台，样本 ${samples.length} 条；'
         '整批中位数 ${result.batchMedian.toStringAsFixed(1)}，'
         '落后设备 ${result.outliers.length} 台，波动设备 ${result.volatileDevices.length} 台；'
