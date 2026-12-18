@@ -20,7 +20,7 @@ const String kCommonAppCode = 'C3-4G';
 WidgetsFlutterBinding.ensureInitialized();
 bindCommonServices();
 // 内部：CommonServices.configure(buildCommonConfig())
-//      + 启动 CSV 自动上传库（默认开，每 10 分钟检查）
+//      + 启动 CSV 自动上传库（默认开，写完即传/启动补传/失败30秒重试）
 ```
 
 ### 当前项目指向（`C3-4G`）
@@ -67,7 +67,7 @@ class CommonServices {
 
 ```dart
 abstract class CsvUploadService {
-  Duration get interval;                 // 默认 10 分钟
+  Duration get interval;                 // 历史兼容字段（不再用于周期轮询）
   bool get enabled;                      // 默认 true
   bool get isStarted;
   Future<void> start();
@@ -82,7 +82,8 @@ abstract class CsvUploadService {
 ```
 
 - App 层登记目录：`CommonServices.instance.csvUpload.registerDirectory(path)`；可登记多个；
-- 每 10 分钟扫描（含子目录）`.csv` → 上传 `{app}/CSV/{YYYY-MM}/`；重名自动 `_01/_02`；
+- 云端导出文件写完即调用 `registerDirectory` 触发上传（不再 10 分钟周期轮询；启动补传、失败 30 秒重试）；
+- 扫描（含子目录）`.csv` → 上传 `{app}/CSV/{YYYY-MM}/`；重名自动 `_01/_02`；
 - 本地记录表 `common/csv_upload/ledger.csv`：`local_path,size_bytes,modified_ms,status,remote_path,error,updated_at`；
 - 已上传且未变化跳过，失败/待传下一轮重试；**不删本地文件、不解析 CSV**；
 - 页面 `CsvUploadPage`（更多 → 通用基础模块 → CSV表格自动上传）。
@@ -96,8 +97,9 @@ String csvFileName(String businessName, DateTime createdAt); // {中文业务名
 
 - 第 1 行 `#meta,schema=2,app=...,app_version=...,device=...,phone_model=...,created=...,timezone=...`；
 - 第 2 行表头，第 3 行起数据；UTF-8 带 BOM；
-- 本 App 所有导出统一走 `lib/services/csv_export.dart` 的 `CsvExport.writeAndShare(...)`，
-  写入 `{文档目录}/C3Records/` 并自动登记目录（启动时 `CsvExport.registerOutputDirectory()` 也会登记）。
+- 云端导出（自动）走 `CsvExport.writeCsv/writeOnly`，写入 `{文档目录}/C3Records/` 并自动登记目录（写完全立刻上传）；
+- 离线导出（手动按钮）走 `CsvExport.writeCsv(upload:false)` 或 `CsvAutoExport.exportOfflineAll/exportOfflineRows`，
+  写入 `{文档目录}/C3OfflineExports/`，不登记、不上传云端、不改变已导出标记。
 
 ### 4.2 通用配置上传/下载 `ConfigSyncService`
 

@@ -9,7 +9,7 @@ import 'csv_upload_service.dart';
 /// 「CSV表格自动上传」独立页面（入口：更多 -> 通用基础模块 -> CSV表格上传）。
 ///
 /// 展示自动上传开关（默认开）与功能说明/当前登记目录/上传记录汇总；
-/// 实际上传由 [CsvUploadService] 后台每 10 分钟自动执行。
+/// 实际上传由 [CsvUploadService] 在 CSV 导出写完时立刻触发（不再按 10 分钟定时）。
 class CsvUploadPage extends StatefulWidget {
   const CsvUploadPage({super.key, required this.services});
 
@@ -90,7 +90,7 @@ class _CsvUploadPageState extends State<CsvUploadPage> {
     }
   }
 
-  /// 立刻扫描已登记目录并上传（不等 10 分钟定时器）。
+  /// 立刻扫描已登记目录并上传。
   Future<void> _syncNow() async {
     if (_syncing || _loading) return;
     setState(() {
@@ -154,7 +154,7 @@ class _CsvUploadPageState extends State<CsvUploadPage> {
         padding: const EdgeInsets.all(12),
         children: [
           SectionCard(
-            title: '定时自动上传',
+            title: 'CSV 上传（导出即传）',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -162,10 +162,10 @@ class _CsvUploadPageState extends State<CsvUploadPage> {
                   contentPadding: EdgeInsets.zero,
                   value: _enabled,
                   onChanged: (_loading || _busy) ? null : _setEnabled,
-                  title: const Text('每 10 分钟自动检查并上传 CSV 表格'),
+                  title: const Text('CSV 导出写完立刻上传云端'),
                   subtitle: Text(
                     _enabled
-                        ? '已开启（默认开启）：后台定时扫描已登记目录'
+                        ? '已开启（默认开启）：云端导出文件写完立刻上传；启动补传、失败 30 秒后重试'
                         : '已关闭：不会自动上传（登记目录/手动调用仍可上传）',
                     style: const TextStyle(fontSize: 12),
                   ),
@@ -189,7 +189,7 @@ class _CsvUploadPageState extends State<CsvUploadPage> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  '点一下立刻扫描已登记目录并上传，不等 10 分钟定时器。',
+                  '点一下立刻扫描已登记目录并上传（平时导出写完会自动触发，不需要手动点）。',
                   style: TextStyle(fontSize: 12, color: Colors.blueGrey),
                 ),
                 if (_syncing) ...[
@@ -212,8 +212,8 @@ class _CsvUploadPageState extends State<CsvUploadPage> {
                 _Bullet('App 层把会产生 CSV 的文件夹登记给本库：'
                     'CommonServices.instance.csvUpload.registerDirectory("目录路径")，'
                     '可登记多个；调用后自动启用（默认开）。'),
-                _Bullet('默认每 10 分钟扫描一次已登记目录（含子目录）里的 .csv 文件，'
-                    '新产生的 CSV 自动上传到云端。'),
+                _Bullet('云端导出文件写完即触发上传（无需等定时扫描）；App 启动补传未传文件，'
+                    '上传失败隔 30 秒自动重试。'),
                 _Bullet('上传路径：{App目录}/CSV/{YYYY-MM}/文件名（按 CSV 修改时间归月）；'
                     '同月目录重名自动在扩展名前加 _01/_02，不覆盖已有文件。'),
                 _Bullet('本地维护「CSV 上传记录表」（CSV 文件）：记录每个文件的 '

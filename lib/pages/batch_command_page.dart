@@ -202,7 +202,7 @@ class _BatchCommandPageState extends State<BatchCommandPage> {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final files = await CsvAutoExport.instance.exportAll(
+      final files = await CsvAutoExport.instance.exportOfflineAll(
         CsvExport.businessBatchCommand,
         share: true,
       );

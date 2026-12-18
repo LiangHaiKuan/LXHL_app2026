@@ -8,18 +8,22 @@ import '../common/common_services.dart';
 import '../common/csv_upload/csv_format.dart';
 import '../core/device_identity.dart';
 
-/// App 层 CSV 导出统一入口。
+/// App 层 CSV 导出统一入口（严格区分「云端导出」与「离线导出」）。
 ///
-/// 所有测试模块产生的 CSV 都走这里：
-/// - 按架构文档 §6.5 写 `#meta`（schema=2）+ 表头 + 数据，UTF-8 带 BOM；
-/// - 文件名 `{中文业务名}_{yyyyMMdd_HHmmss}.csv`，时间戳与 `created` 一致；
-/// - 统一保存到 `{App 文档目录}/C3Records/`，并登记到通用模块 CSV 自动上传库，
-///   由它每 10 分钟自动上传到云端 `{app}/CSV/{YYYY-MM}/`。
+/// 所有 CSV 都按架构文档 §6.5 写 `#meta`（schema=2）+ 表头 + 数据，UTF-8 带 BOM，
+/// 文件名 `{中文业务名}_{yyyyMMdd_HHmmss}.csv`（同秒重名顺延 1 秒）。
+/// - **云端导出**（自动导出/上传云端）：写到 `{文档目录}/C3Records/`，
+///   写完立刻登记 CSV 自动上传库并触发同步上传 `{app}/CSV/{YYYY-MM}/`；
+/// - **离线导出**（手动按钮）：写到 `{文档目录}/C3OfflineExports/`，
+///   不登记、不上传云端，只保存在手机本地并调系统分享。
 class CsvExport {
   const CsvExport._();
 
-  /// 本 App 所有导出 CSV 的统一本地目录名。
+  /// 云端导出 CSV 的统一本地目录名（已登记自动上传）。
   static const String recordsDirName = 'C3Records';
+
+  /// 离线（手动按钮）导出 CSV 的本地目录名（不登记自动上传）。
+  static const String offlineDirName = 'C3OfflineExports';
 
   // 各测试模块固定中文业务名（架构文档：App 代码里写死的固定中文名）。
   static const String businessPcbTest = 'PCB测试记录';
@@ -34,7 +38,17 @@ class CsvExport {
   /// 统一的 CSV 落盘目录（`{文档目录}/C3Records`）。
   static Future<Directory> outputDirectory() async {
     final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory('${docs.path}/$recordsDirName');
+    return _ensureDir('${docs.path}/$recordsDirName');
+  }
+
+  /// 离线导出目录（`{文档目录}/C3OfflineExports`，不登记自动上传）。
+  static Future<Directory> offlineDirectory() async {
+    final docs = await getApplicationDocumentsDirectory();
+    return _ensureDir('${docs.path}/$offlineDirName');
+  }
+
+  static Future<Directory> _ensureDir(String path) async {
+    final dir = Directory(path);
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
   }
@@ -45,7 +59,7 @@ class CsvExport {
     await CommonServices.instance.csvUpload.registerDirectory(dir.path);
   }
 
-  /// 只写 CSV 文件（自动定时导出用，不弹系统分享）。
+  /// 云端导出：只写 CSV 文件（自动导出用，不弹系统分享），写完立刻触发上传。
   static Future<String> writeOnly({
     required String businessName,
     required List<List<dynamic>> table,
@@ -56,33 +70,40 @@ class CsvExport {
       table: table,
       createdAt: createdAt,
       share: false,
+      upload: true,
     );
   }
 
-  /// 写文件并调系统分享（手动导出按钮用）。
+  /// 写文件并调系统分享（[upload] 为 false 即离线导出，不登记不上传）。
   static Future<String> writeAndShare({
     required String businessName,
     required List<List<dynamic>> table,
     DateTime? createdAt,
+    bool upload = true,
   }) {
     return writeCsv(
       businessName: businessName,
       table: table,
       createdAt: createdAt,
       share: true,
+      upload: upload,
     );
   }
 
-  /// 写文件（文件名带秒级时间戳，同秒重名自动顺延一秒保证不覆盖），
-  /// 并登记目录交给定时任务自动上传；[share] 为 true 时额外调系统分享。
+  /// 写文件（文件名带秒级时间戳，同秒重名自动顺延一秒保证不覆盖）。
+  ///
+  /// [upload] 为 true：云端导出，写 `C3Records/` 并立刻登记/触发上传；
+  /// [upload] 为 false：离线导出，写 `C3OfflineExports/`，不登记不上传。
+  /// [share] 为 true 时额外调系统分享。
   static Future<String> writeCsv({
     required String businessName,
     required List<List<dynamic>> table,
     DateTime? createdAt,
     bool share = false,
+    bool upload = true,
   }) async {
     final now = createdAt ?? DateTime.now();
-    final dir = await outputDirectory();
+    final dir = upload ? await outputDirectory() : await offlineDirectory();
     var when = DateTime(
       now.year,
       now.month,
@@ -109,11 +130,13 @@ class CsvExport {
     final content = CsvFormat.build(table: table, meta: meta);
     await file.writeAsString('\uFEFF$content', flush: true);
 
-    // 登记目录（重复登记会自动去重）；失败不影响导出/分享。
-    try {
-      await CommonServices.instance.csvUpload.registerDirectory(dir.path);
-    } catch (e) {
-      debugPrint('CSV 目录登记失败：$e');
+    // 云端导出：登记目录并立刻触发上传；离线导出不登记、不上传。
+    if (upload) {
+      try {
+        await CommonServices.instance.csvUpload.registerDirectory(dir.path);
+      } catch (e) {
+        debugPrint('CSV 目录登记失败：$e');
+      }
     }
 
     if (share) {

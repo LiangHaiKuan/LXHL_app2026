@@ -285,7 +285,7 @@ class MorePage extends StatelessWidget {
                   leading: const Icon(Icons.table_chart_outlined),
                   title: const Text('CSV表格自动上传'),
                   subtitle: const Text(
-                    '每 10 分钟自动上传 CSV：登记目录 / 上传记录表 / 不重复不遗漏（默认开启）',
+                    'CSV 自动上传：云端导出写完立即上传，登记目录 / 上传记录表 / 不重复不遗漏（默认开启）',
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(

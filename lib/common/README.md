@@ -33,8 +33,8 @@ lib/common/
 
 ## 新增功能要点
 
-- **CSV 自动上传**：App 层调用 `CommonServices.instance.csvUpload.registerDirectory(path)` 登记目录；
-  默认开启，每 10 分钟自动扫描并上传新 CSV；本地记录表 `common/csv_upload/ledger.csv` 保证不重复不遗漏；
+- **CSV 自动上传**：App 层云端导出写完调用 `CommonServices.instance.csvUpload.registerDirectory(path)` 登记目录并立即触发上传；
+  默认开启，启动补传、失败 30 秒重试（不再 10 分钟周期轮询）；本地记录表 `common/csv_upload/ledger.csv` 保证不重复不遗漏；
   上传后不删本地、不解析 CSV；页面「更多 → 通用基础模块 → CSV表格自动上传」。
 - **通用配置上传/下载**：只做 `{app}/config/default.json` 原文读写，不解析 JSON；
   下载保存到本地 `common/config_sync/default.json`；上传需输入密码（默认 `lhk`，`CONFIG_SYNC_PASSWORD` 可覆盖）；

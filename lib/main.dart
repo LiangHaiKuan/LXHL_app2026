@@ -32,7 +32,7 @@ void main() {
       WidgetsFlutterBinding.ensureInitialized();
       // 通用基础模块先绑定本 App 云盘目录（C3-4G），再启动其它逻辑。
       bindCommonServices();
-      // 统一 CSV 输出目录登记到自动上传库（默认每 10 分钟检查一次）。
+      // 统一 CSV 输出目录登记到自动上传库（云端导出写完立刻上传，启动时补传）。
       await CsvExport.registerOutputDirectory();
       // CSV 自动导出队列：恢复上次未导出的待导出数据，满 20 条/满 1 小时自动导出。
       await CsvAutoExport.instance.init();

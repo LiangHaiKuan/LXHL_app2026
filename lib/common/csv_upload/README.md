@@ -1,17 +1,19 @@
 # CSV 表格自动上传库（`lib/common/csv_upload/`）
 
-职责：登记会产生 CSV 的本地目录 → 默认每 10 分钟检查一次 → 自动上传新 CSV 到坚果云；
+职责：登记会产生 CSV 的本地目录 → 云端导出文件写完立刻触发上传（App 启动补传、失败 30 秒重试；不再 10 分钟周期轮询）→ 自动上传新 CSV 到坚果云；
 本地维护 CSV 上传记录表，保证**不重复传、不遗漏**；**不删除本地文件、不解析 CSV 内容**。
+> 注意：离线导出（手动按钮）写 `C3OfflineExports/`，该目录不登记，不会上传云端。
 
 ## 接口（`CsvUploadService`）
 
 ```dart
 abstract class CsvUploadService {
-  Duration get interval;                 // 默认 10 分钟
+  Duration get interval;                 // 历史兼容字段（不再用于周期轮询）
   bool get enabled;                      // 自动上传开关，默认 true
   bool get isStarted;
 
-  Future<void> start();                  // 启动后台定时检查（幂等）
+  Future<void> start();                  // 启动服务（幂等；补传未传文件）
+
   Future<void> setEnabled(bool value);   // 开/关自动上传（持久化）
 
   /// App 层登记会产生 CSV 的目录（可多处/多次调用，重复登记自动去重）
@@ -19,7 +21,7 @@ abstract class CsvUploadService {
   Future<void> unregisterDirectory(String directoryPath);
   Future<List<String>> registeredDirectories();
 
-  /// 立即扫描并上传（定时器每 10 分钟也会自动调用）
+  /// 立即扫描并上传（导出写完即调用；启动补传/失败重试也走这里）
   Future<CsvUploadScanResult> scanAndUpload();
 
   /// 读取上传记录表（哪些传了、哪些失败/待传）
@@ -38,15 +40,15 @@ abstract class CsvUploadService {
 // 1）登记一个会产生 CSV 的目录（路径由 App 层传入）
 await CommonServices.instance.csvUpload.registerDirectory('/storage/.../exports');
 
-// 2）登记后自动启用（默认开），每 10 分钟自动扫描并上传；
+// 2）登记后自动启用（默认开），每次导出完调用 registerDirectory 就立刻上传；
 //    也可以直接调用 scanAndUpload() 立刻检查一次。
 ```
 
 - 启动时 `bindCommonServices()` 已自动 `start()`，开关默认打开；
 - 登记目录持久化在 SharedPreferences，重启 App 后继续生效；
 - 页面：`CsvUploadPage(services: services)`，入口「更多 → 通用基础模块 → CSV表格自动上传」，
-  页面展示定时开关（默认开）、**「立刻同步」按钮**（立即执行 `scanAndUpload()` 并显示结果）、说明/登记目录/记录汇总；
-- App 层导出侧（`lib/services/csv_auto_export.dart`）负责把 7 类 CSV 按「满 20 条/满 1 小时」自动导出到 `C3Records/`，
+  页面展示自动上传开关（默认开）、**「立刻同步」按钮**（立即执行 `scanAndUpload()` 并显示结果）、说明/登记目录/记录汇总；
+- App 层导出侧（`lib/services/csv_auto_export.dart`）负责把 7 类 CSV 按「满 20 条/满 1 小时」云端导出到 `C3Records/`（写完立刻上传，手动离线导出写 `C3OfflineExports/` 不上传），
   再由本库自动上传；App 层仅负责调用导出接口。
 
 ## 上传规则（与架构文档 v4.8 一致）
@@ -96,7 +98,7 @@ App 层调用示例（本 App 封装在 `lib/services/csv_export.dart`）：
 await CsvExport.writeAndShare(
   businessName: CsvExport.businessPcbTest, // 中文业务名
   table: rows,                             // 第 1 行表头，其余数据
-); // 写 C3Records/{中文业务名}_{时间}.csv + 登记目录 + 调分享；定时任务自动上传
+); // 写 C3Records/{中文业务名}_{时间}.csv + 登记目录（写完立刻上传）+ 调分享
 ```
 
 

@@ -225,24 +225,24 @@ class RecordStore extends ChangeNotifier {
     ];
   }
 
-  /// 手动导出「PCB测试记录」全部记录（含之前已自动导出过的）。
+  /// 手动（离线）导出「PCB测试记录」全部记录（含之前已自动导出过的；不改已导出标记、不上传）。
   Future<List<String>> exportTestCsv() {
-    return CsvAutoExport.instance.exportAll(
+    return CsvAutoExport.instance.exportOfflineAll(
       CsvExport.businessPcbTest,
       share: true,
     );
   }
 
-  /// 手动导出「导出这张表格」：导出该张指令表格的全部行，并标记已导出。
+  /// 手动（离线）导出「导出这张表格」：只写本机文件，不改已导出标记、不上传。
   Future<List<String>> exportCommandCsv(CommandBatchRecord batch) {
-    return CsvAutoExport.instance.exportRows(
+    return CsvAutoExport.instance.exportOfflineRows(
       CsvExport.businessCommand,
       commandBatchTable(batch),
       share: true,
     );
   }
 
-  /// 「导出全部指令记录」：显式全量快照（手动按钮），并标记已导出避免自动重复。
+  /// 「导出全部指令记录」：离线全量快照（手动按钮，不上传、不改已导出标记）。
   Future<void> exportAllCommandCsv() async {
     final allRows = <List<dynamic>>[];
     for (final batch in commandBatches.reversed) {
@@ -256,11 +256,7 @@ class RecordStore extends ChangeNotifier {
     await CsvExport.writeAndShare(
       businessName: CsvExport.businessAllCommand,
       table: allRows,
+      upload: false,
     );
-    try {
-      await CsvAutoExport.instance.markAllExported(CsvExport.businessCommand);
-    } catch (e) {
-      debugPrint('C3指令记录标记已导出失败：$e');
-    }
   }
 }

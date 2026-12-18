@@ -191,7 +191,7 @@ class _StopRecordingPageState extends State<StopRecordingPage> {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final files = await CsvAutoExport.instance.exportAll(
+      final files = await CsvAutoExport.instance.exportOfflineAll(
         CsvExport.businessStopRecording,
         share: true,
       );

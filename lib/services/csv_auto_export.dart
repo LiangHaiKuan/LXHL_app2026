@@ -32,15 +32,15 @@ class _TypeStore {
 
 /// CSV 导出队列（7 类 CSV 统一逻辑）。
 ///
-/// 两种导出，共用同一份本地完整记录（导出不删记录、界面照常显示）：
-/// 1. **自动导出（对接云平台）**：新记录进入「待导出」状态；
+/// 严格区分两种导出：
+/// 1. **云端导出（自动）**：新记录进入「未导出」状态；
 ///    - 未导出达到 [maxRowsBeforeExport] 条（默认 20）→ 只把这批未导出记录写成一个 CSV；
 ///    - 或距第一条未导出满 [maxWait]（默认 1 小时，哪怕只有 1 条）→ 把这批未导出记录写成一个 CSV；
-///    - 写成功后把这几行标记为「已导出」，记录本身保留，后续新增再单独成文件，不重复导出。
-/// 2. **手动导出（按钮）**：不管之前是否已自动导出过，把该类型全部记录写成一个 CSV；
-///    写成功后全部记录标记为已导出（避免自动导出再重复传一份）。
-///
-/// 导出文件落到 `C3Records/`，由通用模块 CSV 自动上传库每 10 分钟扫描并上传云端。
+///    - 文件写到 `C3Records/`，写完立刻触发上传云端；写成功后把这批行标记为「已导出」，
+///      记录本身保留（界面照常显示），后续新增再单独成文件，云端绝不重复。
+/// 2. **离线导出（手动按钮）**：不管之前是否自动导出过、导完也不改已导出标记，
+///    有多少条导出多少条（含全部历史）；文件写到 `C3OfflineExports/`，**不上传云端**，
+///    只保存在手机本地并调系统分享。
 class CsvAutoExport extends ChangeNotifier {
   CsvAutoExport._();
 
@@ -258,35 +258,35 @@ class CsvAutoExport extends ChangeNotifier {
     });
   }
 
-  /// 手动导出该类型「全部记录」（含之前已自动导出过的），写成一个 CSV。
+  /// 手动（离线）导出该类型「全部记录」（含之前已自动导出过的），写成一个 CSV。
   ///
-  /// 写成功后全部记录标记为已导出，避免自动导出再重复传一份。
-  Future<List<String>> exportAll(String businessName, {bool share = false}) {
+  /// 离线导出不上传云端、不改变任何「已导出」标记；有多少条导多少条。
+  Future<List<String>> exportOfflineAll(String businessName, {bool share = false}) {
     return _locked(() async {
       await _ensureLoaded();
-      return _exportAllUnlocked(businessName, share: share);
+      return _exportOfflineAllUnlocked(businessName, share: share);
     });
   }
 
-  /// 把全部类型的全部记录各导出一个 CSV（更多页调试按钮用）。
-  Future<List<String>> flushAll({bool share = false}) {
+  /// 手动（离线）把全部类型的所有记录各导出一个 CSV（更多页调试按钮用）。
+  Future<List<String>> exportOfflineAllTypes({bool share = false}) {
     return _locked(() async {
       await _ensureLoaded();
       final types = <String>{...knownTypes, ..._stores.keys}.toList();
       final files = <String>[];
       for (final type in types) {
         try {
-          files.addAll(await _exportAllUnlocked(type, share: share));
+          files.addAll(await _exportOfflineAllUnlocked(type, share: share));
         } catch (e) {
-          debugPrint('CSV 全部导出失败（$type）：$e');
+          debugPrint('CSV 离线全部导出失败（$type）：$e');
         }
       }
       return files;
     });
   }
 
-  /// 手动导出任意表格（如「导出这张表格」），并把已包含的行标记为已导出。
-  Future<List<String>> exportRows(
+  /// 手动（离线）导出任意表格（如「导出这张表格」），不改变已导出标记、不上传。
+  Future<List<String>> exportOfflineRows(
     String businessName,
     List<List<dynamic>> table, {
     bool share = false,
@@ -307,26 +307,8 @@ class CsvAutoExport extends ChangeNotifier {
           for (final r in rows) List<dynamic>.from(r),
         ],
         share: share,
+        upload: false,
       );
-      final store = _stores[businessName];
-      if (store != null) {
-        final remaining = <String, int>{};
-        for (final r in rows) {
-          final k = _rowKey(r);
-          remaining[k] = (remaining[k] ?? 0) + 1;
-        }
-        for (final entry in store.rows) {
-          final k = _rowKey(entry.cells);
-          final left = remaining[k];
-          if (left != null && left > 0) {
-            if (!entry.exported) entry.exported = true;
-            remaining[k] = left - 1;
-          }
-        }
-        if (!store.rows.any((e) => !e.exported)) store.pendingSinceMs = null;
-      }
-      await _save();
-      notifyListeners();
       return [path];
     });
   }
@@ -429,21 +411,6 @@ class CsvAutoExport extends ChangeNotifier {
     });
   }
 
-  /// 把某类型全部记录标记为已导出（外部全量导出后调用，避免自动重复导出）。
-  Future<void> markAllExported(String businessName) {
-    return _locked(() async {
-      await _ensureLoaded();
-      final store = _stores[businessName];
-      if (store == null) return;
-      for (final r in store.rows) {
-        r.exported = true;
-      }
-      store.pendingSinceMs = null;
-      await _save();
-      notifyListeners();
-    });
-  }
-
   Future<List<String>> _flushPendingUnlocked(
     String businessName, {
     bool share = false,
@@ -473,7 +440,8 @@ class CsvAutoExport extends ChangeNotifier {
     return [path];
   }
 
-  Future<List<String>> _exportAllUnlocked(
+  /// 离线全量导出：写 `C3OfflineExports/`，不改已导出标记、不上传云端。
+  Future<List<String>> _exportOfflineAllUnlocked(
     String businessName, {
     bool share = false,
   }) async {
@@ -487,13 +455,8 @@ class CsvAutoExport extends ChangeNotifier {
       businessName: businessName,
       table: table,
       share: share,
+      upload: false,
     );
-    for (final row in store.rows) {
-      row.exported = true;
-    }
-    store.pendingSinceMs = null;
-    await _save();
-    notifyListeners();
     return [path];
   }
 

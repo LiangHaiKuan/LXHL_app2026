@@ -14,29 +14,30 @@ import 'csv_upload_models.dart';
 ///
 /// 职责边界：
 /// - App 层用 [registerDirectory] 登记「会产生 CSV 的目录」（可在多处调用）；
-/// - 库每 [interval]（默认 10 分钟）自动扫描已登记目录（含子目录）里的 `.csv`；
+/// - **写完即传**：每次导出写完文件调用 [registerDirectory]（或手动 [scanAndUpload]）
+///   立即扫描已登记目录（含子目录）里的 `.csv` 并上传，不再等 10 分钟定时；
 /// - 上传到云端 `{app}/CSV/{YYYY-MM}/`，同名自动加 `_01/_02` 防覆盖；
-/// - 本地维护 CSV 上传记录表（[loadLedger] / [ledgerFilePath]），已上传且未变化的不重传，
-///   失败的下次自动重试；**不删除本地 CSV 文件**，也不解析 CSV 内容。
+/// - 本地维护 CSV 上传记录表（[loadLedger] / [ledgerFilePath]），已上传且未变化的不重传；
+///   启动时补传未传完的文件，失败隔 30 秒自动重试；**不删除本地 CSV 文件**，也不解析 CSV 内容。
 ///
-/// 默认开启（[enabled] 初始为 true）；调用 [start]/[registerDirectory] 时即开始计时。
+/// 默认开启（[enabled] 初始为 true）；调用 [start] 时即开始工作。
 abstract class CsvUploadService {
-  /// 自动检查间隔，默认 10 分钟。
+  /// 历史兼容字段（早期为 10 分钟定时轮询间隔；现为事件触发上传，不再按它轮询）。
   Duration get interval;
 
   /// 自动上传开关（默认开，持久化到本地）。
   bool get enabled;
 
-  /// 是否已启动定时器。
+  /// 是否已启动。
   bool get isStarted;
 
-  /// 启动后台定时检查（幂等；开关为开时立刻扫一次）。
+  /// 启动后台服务（幂等；开关为开时立刻补传一次未上传的文件）。
   Future<void> start();
 
-  /// 打开/关闭自动上传；关闭后只停定时器，手动 [scanAndUpload] 仍可用。
+  /// 打开/关闭自动上传；关闭后后台触发暂停，手动 [scanAndUpload] 仍可用。
   Future<void> setEnabled(bool value);
 
-  /// 登记一个会产生 CSV 的本地目录；重复登记自动去重，并立即触发一次检查。
+  /// 登记一个会产生 CSV 的本地目录；重复登记自动去重，并立即触发一次扫描上传。
   Future<void> registerDirectory(String directoryPath);
 
   /// 取消登记目录。
@@ -45,7 +46,7 @@ abstract class CsvUploadService {
   /// 已登记目录列表。
   Future<List<String>> registeredDirectories();
 
-  /// 立刻扫描并上传（也会被 10 分钟定时器自动调用）。
+  /// 立刻扫描并上传（导出写完文件即调用；启动补传/失败重试也走这里）。
   Future<CsvUploadScanResult> scanAndUpload();
 
   /// 读取上传记录表（哪些传了、哪些失败/待传）。
@@ -75,11 +76,15 @@ class WebDavCsvUploadService implements CsvUploadService {
   SharedPreferences? _prefs;
   CsvUploadLedger? _ledger;
   Future<void>? _readyFuture;
-  Timer? _timer;
+  Timer? _retryTimer;
   bool _started = false;
   bool _enabled = true;
   bool _scanning = false;
+  bool _rescanRequested = false;
   CsvUploadScanResult? _lastResult;
+
+  /// 上传失败后的自动重试间隔（仅失败时使用，不做周期轮询）。
+  static const Duration retryDelay = Duration(seconds: 30);
 
   @override
   bool get enabled => _enabled;
@@ -100,32 +105,35 @@ class WebDavCsvUploadService implements CsvUploadService {
   @override
   Future<void> start() async {
     await _ensureReady();
-    if (_started) {
-      _syncTimer();
-      return;
-    }
+    if (_started) return;
     _started = true;
-    _syncTimer();
+    // 启动时补传上次没传完的（不再启动 10 分钟周期定时器）。
     if (_enabled) _triggerScan();
   }
 
   void _triggerScan() {
+    if (!_enabled) return;
     unawaited(_safeScan());
   }
 
   Future<void> _safeScan() async {
     try {
-      await scanAndUpload();
+      final result = await scanAndUpload();
+      if (result.failed > 0 && _enabled && _started) {
+        _scheduleRetry();
+      }
     } catch (_) {
-      // 后台定时扫描失败不抛到 Zone，下一轮继续。
+      // 后台上传失败不抛到 Zone，隔 retryDelay 自动重试。
+      if (_enabled && _started) _scheduleRetry();
     }
   }
 
-  void _syncTimer() {
-    _timer?.cancel();
-    _timer = null;
-    if (!_started || !_enabled) return;
-    _timer = Timer.periodic(interval, (_) => _triggerScan());
+  void _scheduleRetry() {
+    if (_retryTimer != null || !_enabled || !_started) return;
+    _retryTimer = Timer(retryDelay, () {
+      _retryTimer = null;
+      _triggerScan();
+    });
   }
 
   @override
@@ -133,12 +141,16 @@ class WebDavCsvUploadService implements CsvUploadService {
     await _ensureReady();
     _enabled = value;
     await _prefs!.setBool(_enabledKey, value);
-    if (!_started && value) {
+    if (!value) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      return;
+    }
+    if (!_started) {
       await start();
       return;
     }
-    _syncTimer();
-    if (value) _triggerScan();
+    _triggerScan();
   }
 
   @override
@@ -178,6 +190,8 @@ class WebDavCsvUploadService implements CsvUploadService {
   Future<CsvUploadScanResult> scanAndUpload() async {
     await _ensureReady();
     if (_scanning) {
+      // 正在扫描时又有新导出写完：记下待重扫，本轮结束后立刻再扫一遍，避免漏传。
+      _rescanRequested = true;
       return _lastResult ?? CsvUploadScanResult.empty(DateTime.now());
     }
     _scanning = true;
@@ -331,6 +345,10 @@ class WebDavCsvUploadService implements CsvUploadService {
       return result;
     } finally {
       _scanning = false;
+      if (_rescanRequested) {
+        _rescanRequested = false;
+        if (_enabled) _triggerScan();
+      }
     }
   }
 

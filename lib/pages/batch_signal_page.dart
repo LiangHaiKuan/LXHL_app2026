@@ -190,7 +190,7 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final files = await CsvAutoExport.instance.exportAll(
+      final files = await CsvAutoExport.instance.exportOfflineAll(
         CsvExport.businessBatchSignal,
         share: true,
       );
