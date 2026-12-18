@@ -3,7 +3,7 @@
 /// 六个独立子库（各自带接口与 README 文档）：
 /// 1. 软件更新 `update/`
 /// 2. 问题反馈 `feedback/`
-/// 3. 异常调查统计表 `anomaly_stats/`
+/// 3. 工厂异常统计表 `anomaly_stats/`
 /// 4. CSV 表格自动上传 `csv_upload/`
 /// 5. 通用配置上传/下载 `config_sync/`
 /// 6. 坚果云 WebDAV 接口 `webdav/`

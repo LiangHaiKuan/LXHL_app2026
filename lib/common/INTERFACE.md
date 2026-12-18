@@ -29,7 +29,7 @@ bindCommonServices();
 |---|---|
 | 软件更新 | `LXHL_app_data/C3-4G/update/C3-4G-vX.Y.Z.zip` |
 | 问题反馈 | `LXHL_app_data/C3-4G/feedback.txt` |
-| 异常调查统计表 | `LXHL_app_data/LXHL_anomaly_stats/config.json`（共享只读） |
+| 工厂异常统计表 | `LXHL_app_data/LXHL_anomaly_stats/config.json`（共享只读，进入需密码 `lxhl`） |
 | CSV 上传 | `LXHL_app_data/C3-4G/CSV/{YYYY-MM}/{文件名}.csv` |
 | 通用配置 | `LXHL_app_data/C3-4G/config/default.json` |
 

@@ -26,7 +26,7 @@ lib/common/
 |---|---|---|---|
 | 软件更新 | `UpdateService` | `{app}/update/{app}-vX.Y.Z.zip` | [update/README.md](update/README.md) |
 | 问题反馈 | `FeedbackService` | `{app}/feedback.txt` | [feedback/README.md](feedback/README.md) |
-| 异常调查统计表 | `AnomalyStatsService` | `LXHL_anomaly_stats/config.json`（共享只读） | [anomaly_stats/README.md](anomaly_stats/README.md) |
+| 工厂异常统计表 | `AnomalyStatsService` | `LXHL_anomaly_stats/config.json`（共享只读） | [anomaly_stats/README.md](anomaly_stats/README.md) |
 | CSV 表格自动上传 | `CsvUploadService` | `{app}/CSV/{YYYY-MM}/{文件名}.csv` | [csv_upload/README.md](csv_upload/README.md) |
 | 通用配置上传/下载 | `ConfigSyncService` | `{app}/config/default.json` | [config_sync/README.md](config_sync/README.md) |
 | 坚果云接口 | `DavClient` | 相对 `LXHL_app_data/` | [webdav/README.md](webdav/README.md) |

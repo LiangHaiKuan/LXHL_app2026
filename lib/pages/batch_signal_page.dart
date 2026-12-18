@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
 import '../services/batch_signal.dart';
+import '../services/csv_auto_export.dart';
 import '../services/csv_export.dart';
 import '../services/sm_file_parser.dart';
 import '../widgets/batch_signal_views.dart';
@@ -160,6 +161,15 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
         _running = false;
         _runner = null;
       });
+      // 结果进入「整批信号分析」待导出容器（满 20 条或满 1 小时自动导出）。
+      try {
+        await CsvAutoExport.instance.addRows(
+          CsvExport.businessBatchSignal,
+          BatchSignalCsv.rows(result),
+        );
+      } catch (e) {
+        debugPrint('整批信号分析CSV待导出登记失败：$e');
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -177,14 +187,17 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
   }
 
   Future<void> _exportCsv() async {
-    final r = _result;
-    if (_sharing || r == null) return;
+    if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      await CsvExport.writeAndShare(
-        businessName: CsvExport.businessBatchSignal,
-        table: BatchSignalCsv.rows(r),
+      final files = await CsvAutoExport.instance.flush(
+        CsvExport.businessBatchSignal,
+        share: true,
       );
+      if (!mounted) return;
+      if (files.isEmpty) {
+        _toast('没有待导出的新增记录（满 20 条或满 1 小时自动导出）');
+      }
     } catch (e) {
       if (mounted) _toast('导出失败：$e');
     } finally {

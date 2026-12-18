@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../services/csv_auto_export.dart';
 import '../services/csv_export.dart';
 import 'models.dart';
 
@@ -64,6 +65,35 @@ class RecordStore extends ChangeNotifier {
     testRecords.insert(0, record);
     await _saveTest();
     notifyListeners();
+    // 新测试记录进入「PCB测试记录」待导出容器：
+    // 满 20 条或满 1 小时自动合并导出，不会每次把历史记录重复导出。
+    try {
+      final keys = record.heartbeat.keys.toList();
+      final header = <dynamic>[
+        'SM码',
+        '总结果',
+        '音频分析',
+        '音频指标',
+        '响应频率(Hz)',
+        '测试时间',
+        ...keys,
+      ];
+      final row = <dynamic>[
+        record.sn,
+        record.result,
+        record.audioResult,
+        record.audioMetric.toStringAsFixed(4),
+        record.peakFrequency.toStringAsFixed(1),
+        record.createdAt.toIso8601String(),
+        for (final key in keys) record.heartbeat[key] ?? '',
+      ];
+      await CsvAutoExport.instance.addRows(
+        CsvExport.businessPcbTest,
+        [header, row],
+      );
+    } catch (e) {
+      debugPrint('PCB测试CSV待导出登记失败：$e');
+    }
   }
 
   Future<void> deleteLatestTestRecord() async {
@@ -83,6 +113,15 @@ class RecordStore extends ChangeNotifier {
     commandBatches.insert(0, batch);
     await _saveBatches();
     notifyListeners();
+    // 指令记录进入「C3指令记录」待导出容器（同样满 20 条/满 1 小时自动导出）。
+    try {
+      await CsvAutoExport.instance.addRows(
+        CsvExport.businessCommand,
+        commandBatchTable(batch),
+      );
+    } catch (e) {
+      debugPrint('C3指令记录CSV待导出登记失败：$e');
+    }
   }
 
   Future<void> deleteCommandBatch(String id) async {
@@ -147,30 +186,23 @@ class RecordStore extends ChangeNotifier {
     ];
   }
 
-  Future<void> exportTestCsv() async {
-    // 界面一次只取 10 行；导出要拿全部记录（表头只保留一行）。
-    final rows = <List<dynamic>>[];
-    for (var page = 0;; page++) {
-      final table = testRecordsTable(page: page);
-      if (rows.isEmpty) {
-        rows.add(table.first);
-      }
-      rows.addAll(table.skip(1));
-      if (table.length < 11) break;
-    }
-    await CsvExport.writeAndShare(
-      businessName: CsvExport.businessPcbTest,
-      table: rows,
+  /// 手动导出「PCB测试记录」当前待导出数据（导完即清空，不重复）。
+  Future<List<String>> exportTestCsv() {
+    return CsvAutoExport.instance.flush(
+      CsvExport.businessPcbTest,
+      share: true,
     );
   }
 
-  Future<void> exportCommandCsv(CommandBatchRecord batch) async {
-    await CsvExport.writeAndShare(
-      businessName: CsvExport.businessCommand,
-      table: commandBatchTable(batch),
+  /// 手动导出「C3指令记录」当前待导出数据（导完即清空，不重复）。
+  Future<List<String>> exportCommandCsv(CommandBatchRecord batch) {
+    return CsvAutoExport.instance.flush(
+      CsvExport.businessCommand,
+      share: true,
     );
   }
 
+  /// 「导出全部指令记录」：显式全量快照（手动按钮，不进入自动队列）。
   Future<void> exportAllCommandCsv() async {
     final allRows = <List<dynamic>>[];
     for (final batch in commandBatches) {

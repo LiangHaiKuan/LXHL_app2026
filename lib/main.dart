@@ -17,6 +17,7 @@ import 'pages/debug_page.dart';
 import 'pages/more_page.dart';
 import 'pages/ship_page.dart';
 import 'scan_input/scan_input.dart';
+import 'services/csv_auto_export.dart';
 import 'services/csv_export.dart';
 import 'widgets/version_dialog.dart';
 
@@ -33,6 +34,8 @@ void main() {
       bindCommonServices();
       // 统一 CSV 输出目录登记到自动上传库（默认每 10 分钟检查一次）。
       await CsvExport.registerOutputDirectory();
+      // CSV 自动导出队列：恢复上次未导出的待导出数据，满 20 条/满 1 小时自动导出。
+      await CsvAutoExport.instance.init();
 
       await DebugBase.start(
         appId: kAppId,

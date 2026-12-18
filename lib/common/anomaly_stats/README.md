@@ -1,6 +1,7 @@
-# 异常调查统计表库（`lib/common/anomaly_stats/`）
+# 工厂异常统计表库（`lib/common/anomaly_stats/`）
 
 职责：读取云端共享只读配置 `LXHL_anomaly_stats/config.json`，按顺序展示问卷二维码、代号、链接、复制链接、浏览器打开。
+入口：更多 → 通用基础模块 → 工厂异常统计表；进入前需输入密码 **`lxhl`**（`lib/pages/more_page.dart` 校验）。
 
 ## 接口（`AnomalyStatsService`）
 

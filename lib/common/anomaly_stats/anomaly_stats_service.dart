@@ -8,7 +8,7 @@ import '../webdav/dav_models.dart';
 import '../webdav/dav_paths.dart';
 import 'anomaly_stats_models.dart';
 
-/// 异常调查统计表接口：读取共享只读 `LXHL_anomaly_stats/config.json`
+/// 工厂异常统计表接口：读取共享只读 `LXHL_anomaly_stats/config.json`
 /// 的 `surveys`（代号 -> 飞书问卷链接）。
 ///
 /// 约定（架构文档 §6.6）：

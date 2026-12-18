@@ -10,7 +10,8 @@ import '../webdav/dav_paths.dart';
 import 'anomaly_stats_models.dart';
 import 'anomaly_stats_service.dart';
 
-/// 「异常调查统计表」独立页面（入口：更多 -> 通用基础模块 -> 异常调查统计表）。
+/// 「工厂异常统计表」独立页面（入口：更多 -> 通用基础模块 -> 工厂异常统计表，
+/// 进入前需输入密码 `lxhl`）。
 ///
 /// 流程（架构文档 §6.6）：
 /// - 进入页面 GET 一次共享只读 `LXHL_anomaly_stats/config.json`；
@@ -143,7 +144,7 @@ class _AnomalyStatsPageState extends State<AnomalyStatsPage> {
     final surveys = _config?.surveys ?? const <AnomalySurvey>[];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('异常调查统计表'),
+        title: const Text('工厂异常统计表'),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         actions: [
           IconButton(

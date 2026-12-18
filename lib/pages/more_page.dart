@@ -9,6 +9,7 @@ import '../common/update/update_page.dart';
 import '../core/debug_gesture.dart';
 import '../core/platform_config.dart';
 import '../data/api_client.dart';
+import '../widgets/csv_debug_card.dart';
 import '../widgets/section_card.dart';
 import '../widgets/version_dialog.dart';
 import 'batch_command_page.dart';
@@ -30,6 +31,53 @@ class MorePage extends StatelessWidget {
 
   /// 平台配置变更后回调（重建 ApiClient 并重新登录）。
   final Future<void> Function() onPlatformsChanged;
+
+  /// 工厂异常统计表：进入前必须输入密码 `lxhl`。
+  Future<void> _openAnomalyStats(BuildContext context) async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('工厂异常统计表'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          obscureText: true,
+          keyboardType: TextInputType.visiblePassword,
+          decoration: const InputDecoration(
+            labelText: '请输入进入密码',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+          onSubmitted: (_) => Navigator.of(ctx).pop(true),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('进入'),
+          ),
+        ],
+      ),
+    );
+    final input = ctrl.text.trim();
+    ctrl.dispose();
+    if (!context.mounted || ok != true) return;
+    if (input != 'lxhl') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('密码错误，无法进入工厂异常统计表')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AnomalyStatsPage(services: CommonServices.instance),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -217,21 +265,15 @@ class MorePage extends StatelessWidget {
               ),
               const Divider(height: 1),
               DebugZone(
-                name: '异常调查统计表入口',
+                name: '工厂异常统计表入口',
                 parent: '更多页面',
                 child: ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.assignment_late_outlined),
-                  title: const Text('异常调查统计表'),
-                  subtitle: const Text('工厂异常统计：共享问卷配置（代号 → 飞书问卷链接）'),
+                  title: const Text('工厂异常统计表'),
+                  subtitle: const Text('工厂异常统计：共享问卷配置（进入需输入密码）'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => AnomalyStatsPage(
-                        services: CommonServices.instance,
-                      ),
-                    ),
-                  ),
+                  onTap: () => _openAnomalyStats(context),
                 ),
               ),
               const Divider(height: 1),
@@ -279,6 +321,8 @@ class MorePage extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        const CsvDebugExportCard(),
         const SizedBox(height: 12),
         SectionCard(
           title: '诊断',

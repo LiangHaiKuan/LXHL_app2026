@@ -45,14 +45,58 @@ class CsvExport {
     await CommonServices.instance.csvUpload.registerDirectory(dir.path);
   }
 
-  /// 写文件并调系统分享；同时登记目录，交给定时任务自动上传云端。
-  ///
-  /// [table] 第 1 行是表头，其后是数据行。
+  /// 只写 CSV 文件（自动定时导出用，不弹系统分享）。
+  static Future<String> writeOnly({
+    required String businessName,
+    required List<List<dynamic>> table,
+    DateTime? createdAt,
+  }) {
+    return writeCsv(
+      businessName: businessName,
+      table: table,
+      createdAt: createdAt,
+      share: false,
+    );
+  }
+
+  /// 写文件并调系统分享（手动导出按钮用）。
   static Future<String> writeAndShare({
     required String businessName,
     required List<List<dynamic>> table,
+    DateTime? createdAt,
+  }) {
+    return writeCsv(
+      businessName: businessName,
+      table: table,
+      createdAt: createdAt,
+      share: true,
+    );
+  }
+
+  /// 写文件（文件名带秒级时间戳，同秒重名自动顺延一秒保证不覆盖），
+  /// 并登记目录交给定时任务自动上传；[share] 为 true 时额外调系统分享。
+  static Future<String> writeCsv({
+    required String businessName,
+    required List<List<dynamic>> table,
+    DateTime? createdAt,
+    bool share = false,
   }) async {
-    final createdAt = DateTime.now();
+    final now = createdAt ?? DateTime.now();
+    final dir = await outputDirectory();
+    var when = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute,
+      now.second,
+    );
+    var file = File('${dir.path}/${CsvFormat.fileName(businessName, when)}');
+    while (await file.exists()) {
+      when = when.add(const Duration(seconds: 1));
+      file = File('${dir.path}/${CsvFormat.fileName(businessName, when)}');
+    }
+
     final device = await DeviceIdentity.load();
     final config = CommonServices.instance.config;
     final meta = CsvMeta(
@@ -60,12 +104,9 @@ class CsvExport {
       appVersion: config.appVersion,
       device: device.deviceId,
       phoneModel: device.phoneModel,
-      created: createdAt,
+      created: when,
     );
-    final fileName = CsvFormat.fileName(businessName, createdAt);
     final content = CsvFormat.build(table: table, meta: meta);
-    final dir = await outputDirectory();
-    final file = File('${dir.path}/$fileName');
     await file.writeAsString('\uFEFF$content', flush: true);
 
     // 登记目录（重复登记会自动去重）；失败不影响导出/分享。
@@ -75,9 +116,18 @@ class CsvExport {
       debugPrint('CSV 目录登记失败：$e');
     }
 
-    final subject =
-        '${CsvFormat.cleanBusinessName(businessName)} ${CsvFormat.timestamp(createdAt)}';
-    await Share.shareXFiles([XFile(file.path)], subject: subject);
+    if (share) {
+      await shareFile(file.path, subject: '${CsvFormat.cleanBusinessName(businessName)} ${CsvFormat.timestamp(when)}');
+    }
     return file.path;
+  }
+
+  /// 调系统分享一个已写好的 CSV 文件；失败只记日志不抛出。
+  static Future<void> shareFile(String path, {String? subject}) async {
+    try {
+      await Share.shareXFiles([XFile(path)], subject: subject);
+    } catch (e) {
+      debugPrint('CSV 分享失败：$e');
+    }
   }
 }

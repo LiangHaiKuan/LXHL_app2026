@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/models.dart';
-import 'csv_export.dart';
+import 'csv_auto_export.dart';
 import 'test_runner.dart' show StepStatus, TestStepState;
 
 enum QueueStatus { waiting, running, pass, fail, stopped }
@@ -48,9 +48,13 @@ class BatchQueueController extends ChangeNotifier {
   BatchQueueController({
     required this.stepNames,
     required this.runOne,
+    this.csvBusinessName = '',
   }) : steps = List.generate(stepNames.length, (i) => TestStepState(stepNames[i]));
 
   final List<String> stepNames;
+
+  /// 对应 CSV 自动导出队列的业务名（老化验收记录 / 发货整备记录）。
+  final String csvBusinessName;
 
   /// 跑单台设备。onStep 用于把每一步的状态回吐给界面。
   final Future<BatchItemResult> Function(
@@ -132,6 +136,16 @@ class BatchQueueController extends ChangeNotifier {
           '${k + 1}.${steps[k].name}=${_stepText(steps[k].status)}'
               '${steps[k].detail.trim().isEmpty ? '' : '｜${steps[k].detail.trim()}'}',
       ];
+      if (csvBusinessName.isNotEmpty) {
+        try {
+          await CsvAutoExport.instance.addRows(
+            csvBusinessName,
+            [csvHeader, _itemRow(i, items[i])],
+          );
+        } catch (e) {
+          debugPrint('$csvBusinessName CSV待导出登记失败：$e');
+        }
+      }
       notifyListeners();
     }
 
@@ -139,6 +153,42 @@ class BatchQueueController extends ChangeNotifier {
     running = false;
     notifyListeners();
   }
+
+  /// CSV 表头（与界面结果表列一致）。
+  static const List<dynamic> csvHeader = [
+    '序号',
+    'SM码',
+    '结果',
+    '开始时间',
+    '完成时间',
+    '耗时(秒)',
+    '音频指标',
+    '峰值(Hz)',
+    '判定录音',
+    '摘要',
+    '详情',
+    '步骤明细',
+  ];
+
+  /// 单台设备的一行结果数据（界面结果表与 CSV 共用）。
+  List<dynamic> _itemRow(int index, QueueItem item) => [
+        '${index + 1}',
+        item.sn,
+        item.status.label,
+        _ts(item.startedAt),
+        _ts(item.result?.finishedAt),
+        _elapsed(item.startedAt, item.result?.finishedAt),
+        item.result == null
+            ? ''
+            : item.result!.audioMetric.toStringAsFixed(4),
+        item.result == null
+            ? ''
+            : item.result!.peakFrequency.toStringAsFixed(0),
+        item.result?.audioCaption ?? '',
+        item.result?.summary ?? '',
+        _flat(item.result?.detail ?? ''),
+        item.stepLines.join(' / '),
+      ];
 
   /// 结果表 / CSV 的完整列。**界面里能看到的东西都在这里**，方便事后追。
   ///
@@ -148,39 +198,8 @@ class BatchQueueController extends ChangeNotifier {
   /// 「判定录音」只记编号和指标文本，**不写音频文件/路径**：
   /// CSV 是留档对账用的，音频留在手机上试听即可。
   List<List<dynamic>> tableRows() => [
-        [
-          '序号',
-          'SM码',
-          '结果',
-          '开始时间',
-          '完成时间',
-          '耗时(秒)',
-          '音频指标',
-          '峰值(Hz)',
-          '判定录音',
-          '摘要',
-          '详情',
-          '步骤明细',
-        ],
-        for (var i = 0; i < items.length; i++)
-          [
-            '${i + 1}',
-            items[i].sn,
-            items[i].status.label,
-            _ts(items[i].startedAt),
-            _ts(items[i].result?.finishedAt),
-            _elapsed(items[i].startedAt, items[i].result?.finishedAt),
-            items[i].result == null
-                ? ''
-                : items[i].result!.audioMetric.toStringAsFixed(4),
-            items[i].result == null
-                ? ''
-                : items[i].result!.peakFrequency.toStringAsFixed(0),
-            items[i].result?.audioCaption ?? '',
-            items[i].result?.summary ?? '',
-            _flat(items[i].result?.detail ?? ''),
-            items[i].stepLines.join(' / '),
-          ],
+        csvHeader,
+        for (var i = 0; i < items.length; i++) _itemRow(i, items[i]),
       ];
 
   static String _ts(DateTime? t) {
@@ -213,8 +232,10 @@ class BatchQueueController extends ChangeNotifier {
     }
   }
 
-  Future<void> exportCsv(String tag) async {
-    await CsvExport.writeAndShare(businessName: tag, table: tableRows());
+  /// 手动导出当前类型待导出数据（导完即清空，不重复）。
+  Future<List<String>> exportCsv(String tag) {
+    final name = csvBusinessName.isEmpty ? tag : csvBusinessName;
+    return CsvAutoExport.instance.flush(name, share: true);
   }
 }
 

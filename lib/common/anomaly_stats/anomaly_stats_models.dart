@@ -1,4 +1,4 @@
-/// 异常调查统计表配置模型（共享只读 `LXHL_anomaly_stats/config.json`）。
+/// 工厂异常统计表配置模型（共享只读 `LXHL_anomaly_stats/config.json`）。
 class AnomalySurvey {
   const AnomalySurvey({required this.code, required this.url});
 

@@ -45,7 +45,9 @@ await CommonServices.instance.csvUpload.registerDirectory('/storage/.../exports'
 - 启动时 `bindCommonServices()` 已自动 `start()`，开关默认打开；
 - 登记目录持久化在 SharedPreferences，重启 App 后继续生效；
 - 页面：`CsvUploadPage(services: services)`，入口「更多 → 通用基础模块 → CSV表格自动上传」，
-  页面展示定时开关（默认开）与说明/登记目录/记录汇总。
+  页面展示定时开关（默认开）、**「立刻同步」按钮**（立即执行 `scanAndUpload()` 并显示结果）、说明/登记目录/记录汇总；
+- App 层导出侧（`lib/services/csv_auto_export.dart`）负责把 7 类 CSV 按「满 20 条/满 1 小时」自动导出到 `C3Records/`，
+  再由本库自动上传；App 层仅负责调用导出接口。
 
 ## 上传规则（与架构文档 v4.8 一致）
 

@@ -42,6 +42,7 @@ class _C3TestPageState extends State<C3TestPage> {
   bool? _passed;
   File? _audioFile;
   int _recordPage = 0;
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -231,6 +232,29 @@ class _C3TestPageState extends State<C3TestPage> {
         return '跳过';
       case StepStatus.pending:
         return '等待';
+    }
+  }
+
+  /// 手动导出待导出记录（导完即清空，不重复；满 20 条或满 1 小时也会自动导出）。
+  Future<void> _exportCsv() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final files = await RecordStore.instance.exportTestCsv();
+      if (!mounted) return;
+      if (files.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('没有待导出的新增记录（满 20 条或满 1 小时自动导出）')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('导出失败：$e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -444,8 +468,8 @@ class _C3TestPageState extends State<C3TestPage> {
                   ),
                   FilledButton.icon(
                     icon: const Icon(Icons.file_download),
-                    label: const Text('导出CSV'),
-                    onPressed: RecordStore.instance.testRecords.isEmpty ? null : RecordStore.instance.exportTestCsv,
+                    label: Text(_exporting ? '导出中…' : '导出CSV'),
+                    onPressed: _exporting ? null : _exportCsv,
                   ),
                 ],
               ),

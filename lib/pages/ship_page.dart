@@ -7,6 +7,7 @@ import '../core/logger.dart';
 import '../data/api_client.dart';
 import '../scan_input/scan_input.dart';
 import '../services/batch_queue.dart';
+import '../services/csv_export.dart';
 import '../services/ship_runner.dart';
 import '../widgets/queue_result_table.dart';
 import '../widgets/section_card.dart';
@@ -33,6 +34,7 @@ class _ShipPageState extends State<ShipPage> {
 
   /// 是否等「格式化完成」回包。不勾 = 发完指令直接下一台（省 60s+/台）。
   bool _bleWaitReply = true;
+  bool _exporting = false;
 
   late final BatchQueueController _queue;
 
@@ -41,6 +43,7 @@ class _ShipPageState extends State<ShipPage> {
     super.initState();
     _queue = BatchQueueController(
       stepNames: ShipRunner.stepNames,
+      csvBusinessName: CsvExport.businessShip,
       runOne: (sn, enabled, onStep) {
         final runner = ShipRunner(
           api: widget.api,
@@ -135,6 +138,29 @@ class _ShipPageState extends State<ShipPage> {
     if (!mounted) return;
     FocusScope.of(context).unfocus();
     await _queue.start(list);
+  }
+
+  /// 手动导出待导出记录（导完即清空，不重复；满 20 条或满 1 小时也会自动导出）。
+  Future<void> _exportCsv() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final files = await _queue.exportCsv(CsvExport.businessShip);
+      if (!mounted) return;
+      if (files.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('没有待导出的新增记录（满 20 条或满 1 小时自动导出）')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('导出失败：$e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   @override
@@ -289,10 +315,8 @@ class _ShipPageState extends State<ShipPage> {
                   ),
                   FilledButton.icon(
                     icon: const Icon(Icons.file_download),
-                    label: const Text('导出CSV'),
-                    onPressed: _queue.items.isEmpty
-                        ? null
-                        : () => _queue.exportCsv('发货整备记录'),
+                    label: Text(_exporting ? '导出中…' : '导出CSV'),
+                    onPressed: _exporting ? null : _exportCsv,
                   ),
                 ],
               ),

@@ -8,6 +8,7 @@ import '../data/api_client.dart';
 import '../scan_input/scan_input.dart';
 import '../services/aging_runner.dart';
 import '../services/batch_queue.dart';
+import '../services/csv_export.dart';
 import '../services/test_runner.dart' show StepStatus;
 import '../widgets/queue_result_table.dart';
 import '../widgets/section_card.dart';
@@ -45,12 +46,14 @@ class _AgingPageState extends State<AgingPage> {
   /// 通过 = 合格那条；失败 = 最后试的那条。步骤表点状态就能放。
   String? _audioPath;
   String _audioCaption = '';
+  bool _exporting = false;
 
   @override
   void initState() {
     super.initState();
     _queue = BatchQueueController(
       stepNames: AgingRunner.stepNames,
+      csvBusinessName: CsvExport.businessAging,
       runOne: (sn, enabled, onStep) {
         // 换设备了，上一台的音频不再对应这张步骤表。
         _audioPath = null;
@@ -200,6 +203,29 @@ class _AgingPageState extends State<AgingPage> {
     await _queue.start(list);
   }
 
+  /// 手动导出待导出记录（导完即清空，不重复；满 20 条或满 1 小时也会自动导出）。
+  Future<void> _exportCsv() async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final files = await _queue.exportCsv(CsvExport.businessAging);
+      if (!mounted) return;
+      if (files.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('没有待导出的新增记录（满 20 条或满 1 小时自动导出）')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('导出失败：$e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final running = _queue.running;
@@ -342,10 +368,8 @@ class _AgingPageState extends State<AgingPage> {
                   ),
                   FilledButton.icon(
                     icon: const Icon(Icons.file_download),
-                    label: const Text('导出CSV'),
-                    onPressed: _queue.items.isEmpty
-                        ? null
-                        : () => _queue.exportCsv('老化验收记录'),
+                    label: Text(_exporting ? '导出中…' : '导出CSV'),
+                    onPressed: _exporting ? null : _exportCsv,
                   ),
                 ],
               ),

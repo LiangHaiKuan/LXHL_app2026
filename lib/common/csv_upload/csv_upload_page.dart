@@ -24,8 +24,11 @@ class _CsvUploadPageState extends State<CsvUploadPage> {
 
   bool _loading = true;
   bool _busy = false;
+  bool _syncing = false;
   bool _enabled = true;
   String? _error;
+  String? _syncMessage;
+  bool _syncError = false;
   List<String> _dirs = const [];
   List<CsvUploadRecord> _records = const [];
   String _ledgerPath = '';
@@ -87,6 +90,45 @@ class _CsvUploadPageState extends State<CsvUploadPage> {
     }
   }
 
+  /// 立刻扫描已登记目录并上传（不等 10 分钟定时器）。
+  Future<void> _syncNow() async {
+    if (_syncing || _loading) return;
+    setState(() {
+      _syncing = true;
+      _syncMessage = null;
+      _syncError = false;
+      _error = null;
+    });
+    try {
+      final result = await _svc.scanAndUpload();
+      final records = await _svc.loadLedger();
+      final dirs = await _svc.registeredDirectories();
+      final path = await _svc.ledgerFilePath();
+      if (!mounted) return;
+      setState(() {
+        _syncing = false;
+        _enabled = _svc.enabled;
+        _records = records;
+        _dirs = dirs;
+        _ledgerPath = path;
+        _syncError = result.failed > 0;
+        final errs = result.errors.isEmpty
+            ? ''
+            : '；失败明细：${result.errors.take(3).join('；')}'
+                '${result.errors.length > 3 ? ' 等 ${result.errors.length} 条' : ''}';
+        _syncMessage = '同步完成：扫描 ${result.scanned} 个，上传 ${result.uploaded} 个，'
+            '跳过 ${result.skipped} 个，失败 ${result.failed} 个$errs';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _syncing = false;
+        _syncError = true;
+        _syncMessage = '同步失败：$e';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final appCode = widget.services.config.appCode;
@@ -135,6 +177,28 @@ class _CsvUploadPageState extends State<CsvUploadPage> {
                 if (_error != null) ...[
                   const SizedBox(height: 8),
                   _messageBox(_error!, isError: true),
+                ],
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: (_syncing || _loading) ? null : _syncNow,
+                  icon: const Icon(Icons.sync),
+                  label: Text(_syncing ? '正在同步…' : '立刻同步'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 42),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  '点一下立刻扫描已登记目录并上传，不等 10 分钟定时器。',
+                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                ),
+                if (_syncing) ...[
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(),
+                ],
+                if (_syncMessage != null) ...[
+                  const SizedBox(height: 8),
+                  _messageBox(_syncMessage!, isError: _syncError),
                 ],
               ],
             ),

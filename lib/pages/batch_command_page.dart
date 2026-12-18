@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../data/api_client.dart';
 import '../services/batch_command_runner.dart';
+import '../services/csv_auto_export.dart';
 import '../services/csv_export.dart';
 import '../services/sm_file_parser.dart';
 import '../widgets/batch_command_table.dart';
@@ -172,6 +173,15 @@ class _BatchCommandPageState extends State<BatchCommandPage> {
         _running = false;
         _runner = null;
       });
+      // 结果进入「整批指令下发记录」待导出容器（满 20 条或满 1 小时自动导出）。
+      try {
+        await CsvAutoExport.instance.addRows(
+          CsvExport.businessBatchCommand,
+          BatchCommandCsv.rows(result.entries),
+        );
+      } catch (e) {
+        debugPrint('整批指令下发记录CSV待导出登记失败：$e');
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -189,13 +199,17 @@ class _BatchCommandPageState extends State<BatchCommandPage> {
   }
 
   Future<void> _exportCsv() async {
-    if (_sharing || _entries.isEmpty) return;
+    if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      await CsvExport.writeAndShare(
-        businessName: CsvExport.businessBatchCommand,
-        table: BatchCommandCsv.rows(_entries),
+      final files = await CsvAutoExport.instance.flush(
+        CsvExport.businessBatchCommand,
+        share: true,
       );
+      if (!mounted) return;
+      if (files.isEmpty) {
+        _toast('没有待导出的新增记录（满 20 条或满 1 小时自动导出）');
+      }
     } catch (e) {
       if (mounted) _toast('导出失败：$e');
     } finally {
