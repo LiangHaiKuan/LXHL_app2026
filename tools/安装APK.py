@@ -5,10 +5,12 @@
     2. 把 apk 或压缩包（.zip）拖进这个黑窗口（会粘出路径）
     3. 按回车
 
-然后就去装。装完自动关窗口。
+装完窗口**不会自动关**：
+    - 按回车接着装下一个（把新的 apk / 压缩包拖进来再回车）
+    - 输入 q 或按 Ctrl+C 退出
 
 也能直接把 apk / 压缩包拖到本文件图标上（Windows 会把路径当参数传进来），
-效果一样，省一步。
+效果一样，省一步；装完后同样停在这里等你继续装下一个。
 
 支持两种输入：
     - 单独的 .apk 文件（手动解压后的，或云编译下载的）
@@ -177,6 +179,9 @@ def ask_input() -> str | None:
             C.warn("没输入内容。再拖一次。")
             continue
 
+        if raw.lower() in ("q", "quit", "exit"):
+            return None
+
         # 拖进来的路径通常带引号，处理掉。
         # 有些终端会在末尾多给一个 & （cmd 的后台符号），先剔掉。
         path = raw.strip()
@@ -273,23 +278,13 @@ def explain_failure(out: str, adb: str, apk: str) -> None:
 
 # ──────────────────────────────── 主流程 ────────────────────────────────
 
-def main() -> int:
-    src = find_input_arg()
-    if src:
-        print()
-        C.ok("要装：%s" % src)
-    else:
-        C.title("装 APK")
-        src = ask_input()
-        if not src:
-            C.warn("没拿到文件，退出。")
-            return 1
-
+def install_once(src: str) -> bool:
+    """处理一个输入（apk / zip / 文件夹）并安装。返回是否装成功。"""
     tempdir = None
     try:
         apk, tempdir = resolve_input(src)
         if not apk:
-            return 1
+            return False
 
         # 检查文件
         size_mb = os.path.getsize(apk) / 1048576
@@ -305,12 +300,12 @@ def main() -> int:
         if not adb:
             print()
             C.err("找不到 adb。先运行「装adb.py」。")
-            return 1
+            return False
 
         # 找手机
         dev = C.require_device(adb)
         if not dev:
-            return 1
+            return False
         C.info("手机：%s" % dev)
         C.hr()
 
@@ -324,36 +319,75 @@ def main() -> int:
         if okk:
             print()
             C.ok("装好了。")
-            return 0
+            return True
 
         print()
         explain_failure(out, adb, apk)
-        return 1
+        return False
     finally:
         if tempdir:
             shutil.rmtree(tempdir, ignore_errors=True)
 
 
+def _wait_enter_or_quit() -> bool:
+    """等按回车继续；输入 q 返回 False 退出。"""
+    print()
+    try:
+        got = input("  按回车继续装下一个（输入 q 退出）: ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return False
+    return got not in ("q", "quit", "exit", "n", "no")
+
+
+def main() -> int:
+    # 拖到图标上启动时，参数里已经带了第一个文件
+    pending = find_input_arg()
+    first = True
+
+    while True:
+        if pending:
+            src, pending = pending, None
+            print()
+            C.ok("要装：%s" % src)
+        else:
+            if not first:
+                # 一次装完不关窗口，按回车接着装下一个
+                if not _wait_enter_or_quit():
+                    C.info("已退出。")
+                    return 0
+            C.title("装 APK")
+            src = ask_input()
+            if not src:
+                C.info("已退出。")
+                return 0
+        first = False
+
+        try:
+            install_once(src)
+        except KeyboardInterrupt:
+            print()
+            C.info("已取消本次安装。")
+            continue
+        except Exception as e:
+            C.err("出错了：%s" % e)
+            import traceback
+            traceback.print_exc()
+            print()
+            C.info("这个文件没装成，换下一个试试。")
+
+
 if __name__ == "__main__":
-    code = 1
+    code = 0
     try:
         code = main()
     except KeyboardInterrupt:
         print()
-        C.info("已取消")
+        C.info("已退出")
     except Exception as e:
         C.err("出错了：%s" % e)
         import traceback
         traceback.print_exc()
-
-    # 成功就 3 秒后自动关，失败就停住让你看清楚
-    if code == 0:
-        import time
-        print()
-        for i in (3, 2, 1):
-            print("\r  %d 秒后自动关闭 ..." % i, end="", flush=True)
-            time.sleep(1)
-        print("\r" + " " * 30)
-    else:
         _console.pause()
+        code = 1
     sys.exit(code)
