@@ -1,0 +1,99 @@
+import '../../core/app_info.dart';
+
+/// 通用基础模块配置（更新 / 问题反馈 / 异常调查统计表）。
+///
+/// 这三个模块每个 App 都会用到，统一收口在 `lib/common/` 下，业务代码不直接
+/// 拼坚果云路径、不直接发 HTTP 请求。
+///
+/// 凭证不写进仓库：默认从 `--dart-define` 注入，后续可接安全存储覆盖
+/// （见 docs/手机App与坚果云盘通信架构设计.md §10.3）。
+class CommonConfig {
+  const CommonConfig({
+    this.appCode = defaultAppCode,
+    this.appName = kAppName,
+    this.appVersion = kAppVersion,
+    this.davBaseUrl = defaultDavBaseUrl,
+    this.rootDir = defaultRootDir,
+    this.username = davUsername,
+    this.password = davPassword,
+    this.betaPassword = betaPassword,
+    this.deviceId = defaultDeviceId,
+  });
+
+  /// 本 App 在坚果云总目录下的代号（目录名），必须与其他 App 不重复。
+  static const String defaultAppCode =
+      String.fromEnvironment('COMMON_APP_CODE', defaultValue: 'app1');
+
+  static const String defaultDavBaseUrl = String.fromEnvironment(
+    'DAV_BASE_URL',
+    defaultValue: 'https://dav.jianguoyun.com/dav/',
+  );
+
+  static const String defaultRootDir =
+      String.fromEnvironment('DAV_ROOT_DIR', defaultValue: 'LXHL_app_data');
+
+  /// 坚果云注册邮箱（Basic Auth 用户名）。
+  static const String davUsername =
+      String.fromEnvironment('DAV_USERNAME', defaultValue: '');
+
+  /// 坚果云第三方应用密码（不是登录密码）。
+  static const String davPassword =
+      String.fromEnvironment('DAV_PASSWORD', defaultValue: '');
+
+  /// 内测版本解锁密码（输入后可发现并下载其他系列 App）。
+  static const String betaPassword =
+      String.fromEnvironment('BETA_PASSWORD', defaultValue: '');
+
+  /// 设备代号（手机型号 ASCII 清洗值），未配置时由上层自行生成/补充。
+  static const String defaultDeviceId =
+      String.fromEnvironment('DEVICE_ID', defaultValue: '');
+
+  final String appCode;
+  final String appName;
+  final String appVersion;
+  final String davBaseUrl;
+  final String rootDir;
+  final String username;
+  final String password;
+  final String betaPassword;
+  final String deviceId;
+
+  bool get hasDavCredentials => username.isNotEmpty && password.isNotEmpty;
+
+  /// 把 [path]（相对总目录，`/` 分隔）拼成完整 WebDAV URI。
+  ///
+  /// 每一段单独做 UTF-8 百分号编码（中文 CSV 文件名必须编码，见架构文档 §5），
+  /// 全 ASCII 段编码后不变、可重复调用。
+  Uri davUri(String path) {
+    final base = davBaseUrl.endsWith('/') ? davBaseUrl : '$davBaseUrl/';
+    final segments = <String>[
+      ...rootDir.split('/').where((s) => s.isNotEmpty),
+      ...path.split('/').where((s) => s.isNotEmpty),
+    ];
+    return Uri.parse('$base${segments.map((s) => Uri.encodeComponent(s)).join('/')}');
+  }
+
+  CommonConfig copyWith({
+    String? appCode,
+    String? appName,
+    String? appVersion,
+    String? davBaseUrl,
+    String? rootDir,
+    String? username,
+    String? password,
+    String? betaPassword,
+    String? deviceId,
+  }) {
+    return CommonConfig(
+      appCode: appCode ?? this.appCode,
+      appName: appName ?? this.appName,
+      appVersion: appVersion ?? this.appVersion,
+      davBaseUrl: davBaseUrl ?? this.davBaseUrl,
+      rootDir: rootDir ?? this.rootDir,
+      username: username ?? this.username,
+      password: password ?? this.password,
+      betaPassword: betaPassword ?? this.betaPassword,
+      deviceId: deviceId ?? this.deviceId,
+    );
+  }
+}

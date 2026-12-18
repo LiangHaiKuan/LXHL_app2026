@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../common/anomaly_stats/anomaly_stats_page.dart';
+import '../common/common_services.dart';
+import '../common/feedback/feedback_page.dart';
+import '../common/update/update_page.dart';
 import '../core/debug_gesture.dart';
 import '../core/platform_config.dart';
 import '../data/api_client.dart';
@@ -160,6 +164,70 @@ class MorePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => StopRecordingPage(api: api),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        SectionCard(
+          title: '通用基础模块',
+          child: Column(
+            children: [
+              DebugZone(
+                name: '软件更新入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.system_update_outlined),
+                  title: const Text('软件更新'),
+                  subtitle: const Text('检查本 App 更新；内测版本输入密码可发现并下载其他系列 App'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => UpdatePage(
+                        services: CommonServices.instance,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              DebugZone(
+                name: '问题反馈入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.feedback_outlined),
+                  title: const Text('问题反馈'),
+                  subtitle: const Text('工厂问题反馈：云端 feedback.txt 拉取 / 编辑 / 推送'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => FeedbackPage(
+                        services: CommonServices.instance,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              DebugZone(
+                name: '异常调查统计表入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.assignment_late_outlined),
+                  title: const Text('异常调查统计表'),
+                  subtitle: const Text('工厂异常统计：共享问卷配置（代号 → 飞书问卷链接）'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => AnomalyStatsPage(
+                        services: CommonServices.instance,
+                      ),
                     ),
                   ),
                 ),
