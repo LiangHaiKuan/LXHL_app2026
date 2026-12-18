@@ -49,6 +49,7 @@ void main() {
       );
 
       L.i('BOOT', '启动 $kAppName v$kAppVersion');
+      L.i('COMMON', '通用模块云盘目录：${CommonServices.instance.config.appCode}');
       if (DebugBase.running) {
         L.i('NET', '日志通道就绪：${DebugBase.address}（电脑端日志工具可直接连）');
       } else {

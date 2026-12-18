@@ -3,6 +3,10 @@
 所有 App 都会用到的 3 个独立功能，统一收口在这里。设计依据：
 `docs/手机App与坚果云盘通信架构设计.md`（v4.7，坚果云 WebDAV）。
 
+> **对外接口与换项目接入方式见 [`INTERFACE.md`](./INTERFACE.md)**。
+> `lib/common/` 作为冻结库使用：换项目只改 `lib/core/common_binding.dart`
+> 里的 `kCommonAppCode`（云盘目录名），不改本目录下任何文件。
+
 ## 目录结构
 
 ```
@@ -75,7 +79,8 @@ lib/common/
 ```
 
 目录名不再依赖 `--dart-define=COMMON_APP_CODE`：由 `lib/core/common_binding.dart`
-的 `kCommonAppCode` 固定指向 `C3-4G`（未绑定时库内兜底仍是 `app1`）。
+的 `kCommonAppCode` 固定指向 `C3-4G`；库内默认值同为 `C3-4G`，
+新项目只需改 `kCommonAppCode` 这一处（见 `INTERFACE.md`）。
 
 ## 已完成状态
 

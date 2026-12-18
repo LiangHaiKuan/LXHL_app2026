@@ -5,7 +5,7 @@
 class DavPaths {
   const DavPaths._();
 
-  /// 本 App 根目录，例如 `app1`。
+  /// 本 App 根目录，例如 `C3-4G`。
   static String appDir(String appCode) => appCode;
 
   /// 升级包目录：`{app}/update/`。

@@ -21,9 +21,10 @@ class CommonConfig {
     this.deviceId = defaultDeviceId,
   });
 
-  /// 本 App 在坚果云总目录下的代号（目录名），必须与其他 App 不重复。
+  /// 本 App 在坚果云总目录下的目录名；App 侧由 `lib/core/common_binding.dart`
+  /// 的 `kCommonAppCode` 通过 `CommonServices.configure` 注入覆盖。
   static const String defaultAppCode =
-      String.fromEnvironment('COMMON_APP_CODE', defaultValue: 'app1');
+      String.fromEnvironment('COMMON_APP_CODE', defaultValue: 'C3-4G');
 
   static const String defaultDavBaseUrl = String.fromEnvironment(
     'DAV_BASE_URL',
