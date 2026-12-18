@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'common/common_services.dart';
 import 'common/update/update_page.dart';
 import 'core/app_info.dart';
+import 'core/common_binding.dart';
 import 'core/platform_config.dart';
 import 'data/api_client.dart';
 import 'data/record_store.dart';
@@ -27,6 +28,8 @@ void main() {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      // 通用基础模块先绑定本 App 云盘目录（C3-4G），再启动其它逻辑。
+      bindCommonServices();
 
       await DebugBase.start(
         appId: kAppId,

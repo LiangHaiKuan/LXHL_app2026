@@ -71,11 +71,14 @@ lib/common/
 （`DAV_USERNAME` / `DAV_PASSWORD` / `BETA_PASSWORD` 仍可用 `--dart-define` 覆盖）：
 
 ```
---dart-define=COMMON_APP_CODE=app1      # 本 App 在云盘的目录代号
 --dart-define=APP_VERSION=1.0.0         # 版本号（软件更新比较用，与 zip 名一致）
 ```
 
-## 下一轮要做
+目录名不再依赖 `--dart-define=COMMON_APP_CODE`：由 `lib/core/common_binding.dart`
+的 `kCommonAppCode` 固定指向 `C3-4G`（未绑定时库内兜底仍是 `app1`）。
 
-1. 问题反馈页：进入 GET 一次、文本框编辑、刷新/推送按钮、失败保留本地内容。
-2. 异常调查统计表页：手动刷新、问卷列表、点击打开飞书链接、本地缓存兜底。
+## 已完成状态
+
+1. 软件更新：检查 / 每日自动检查 / 下载进度 / 流式解压 / 系统安装 / 内测解锁发现其他 App。
+2. 问题反馈：进入页面拉取、编辑、刷新、推送覆盖、失败保留本地内容。
+3. 异常调查统计表：手动刷新、二维码、复制链接、浏览器打开、本地缓存兜底。

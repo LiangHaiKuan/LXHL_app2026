@@ -29,9 +29,18 @@ class CommonServices {
     );
   }
 
-  /// 全局默认实例（从 `--dart-define` 读取配置）。
-  static final CommonServices instance =
+  /// 全局默认实例（库内兜底用；App 启动时通过 [configure] 绑定本 App 目录）。
+  static CommonServices _instance =
       CommonServices.fromConfig(const CommonConfig());
+
+  static CommonServices get instance => _instance;
+
+  /// 由 App 层注入配置（主要是云盘目录名 `appCode`），重新装配全局实例。
+  ///
+  /// 约定：App 启动、`runApp` 之前调用一次；库内不写死具体 App 的目录。
+  static void configure(CommonConfig config) {
+    _instance = CommonServices.fromConfig(config);
+  }
 
   final CommonConfig config;
   final DavClient dav;

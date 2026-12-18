@@ -257,7 +257,7 @@ class _UpdatePageState extends State<UpdatePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _line('应用', '${cfg.appName}  v${cfg.appVersion}'),
-          _line('App 代号', cfg.appCode),
+          _line('App 目录', cfg.appCode),
           _line('升级包目录', DavPaths.updateDir(cfg.appCode)),
           _line('云盘账号', cfg.username),
           _line('凭证状态', cfg.hasDavCredentials ? '已内嵌（可直连坚果云）' : '未配置'),
