@@ -16,7 +16,7 @@ class CommonConfig {
     this.rootDir = defaultRootDir,
     this.username = davUsername,
     this.password = davPassword,
-    this.betaPassword = betaPassword,
+    this.betaPassword = betaPasswordEnv,
     this.deviceId = defaultDeviceId,
   });
 
