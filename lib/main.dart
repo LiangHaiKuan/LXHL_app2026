@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'common/common_services.dart';
+import 'common/update/update_page.dart';
 import 'core/app_info.dart';
 import 'core/platform_config.dart';
 import 'data/api_client.dart';

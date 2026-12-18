@@ -7,6 +7,7 @@ import '../webdav/dav_client.dart';
 import '../webdav/dav_models.dart';
 import '../webdav/dav_paths.dart';
 import 'update_models.dart';
+import 'update_service.dart';
 
 /// 「软件更新」独立页面（入口：更多 -> 通用基础模块 -> 软件更新）。
 ///
@@ -270,7 +271,6 @@ class _UpdatePageState extends State<UpdatePage> {
     final check = _selfCheck;
     final latest = check?.latest;
     final hasUpdate = check?.hasUpdate ?? false;
-    final busyHere = _busyKey == 'self';
     return SectionCard(
       title: '本 App 更新',
       child: Column(
@@ -314,10 +314,10 @@ class _UpdatePageState extends State<UpdatePage> {
               _line('升级包', '${latest.fileName}（${_formatBytes(latest.sizeBytes)}）'),
               _line('云端路径', latest.path),
             ],
-            if (hasUpdate) ...[
+            if (hasUpdate && latest != null) ...[
               const SizedBox(height: 10),
               FilledButton.icon(
-                onPressed: (_busyKey != null || latest == null)
+                onPressed: _busyKey != null
                     ? null
                     : () => _runDownloadInstall('self', latest),
                 style: FilledButton.styleFrom(
