@@ -1,5 +1,4 @@
 import '../data/api_client.dart';
-import '../data/models.dart';
 
 /// 三个测试流程（PCB 测试 / 老化验收 / 发货）共用的「最近一天 4G 历史最高」检查结果。
 class RssiDayCheckOutcome {
