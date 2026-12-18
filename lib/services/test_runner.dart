@@ -9,6 +9,7 @@ import '../data/api_client.dart';
 import '../data/models.dart';
 import '../data/record_store.dart';
 import 'audio_service.dart';
+import 'rssi_day_check.dart';
 
 enum StepStatus { pending, running, pass, fail, skipped }
 
@@ -75,6 +76,7 @@ class TestRunner {
     '下发结束录音（清场）',
     '读取心跳报文',
     '4G 信号强度',
+    '最近一天4G最高',
     '下发前延时',
     '下发开始录音',
     '播放 1kHz 正弦波',
@@ -254,6 +256,23 @@ class TestRunner {
             }
             break;
           case 5:
+            emit(i,
+                status: StepStatus.running,
+                detail:
+                    '查询最近 24 小时历史 4G 信号（出现 >${config.rssiDayThreshold} 即通过）…');
+            final dayCheck = await checkRssiDayPeak(
+              api: api,
+              sn: sn,
+              threshold: config.rssiDayThreshold,
+            );
+            if (dayCheck.passed) {
+              emit(i, status: StepStatus.pass, detail: dayCheck.detail);
+            } else {
+              emit(i, status: StepStatus.fail, detail: dayCheck.detail);
+              failed = true;
+            }
+            break;
+          case 6:
             // 静置延时：刚下完「结束录音」、刚刷过心跳就立刻开始录音，设备可能还没收尾。
             // 到底留几秒最合适现场还没定论，先按配置走（默认 1 秒，可在配置容器里改）。
             final delaySec = config.preRecordDelaySeconds;
@@ -267,7 +286,7 @@ class TestRunner {
             }
             emit(i, clearCountdown: true, status: StepStatus.pass, detail: '已静置 $delaySec 秒');
             break;
-          case 6:
+          case 7:
             final startDevice = device!;
             // 「清场」没勾选时这里补取一次基线，避免把旧录音算成本轮的。
             if (baselineAudioId == 0) {
@@ -282,11 +301,11 @@ class TestRunner {
               failed = true;
             }
             break;
-          case 7:
+          case 8:
             await AudioService.instance.playTone(frequency: 1000, durationMs: config.playDurationMs);
             emit(i, status: StepStatus.pass, detail: '已播放 ${config.playDurationMs ~/ 1000} 秒 / 1000Hz');
             break;
-          case 8:
+          case 9:
             final stopDevice = device!;
             final r8 = await _sendAndAck(device: stopDevice, sn: sn, command: '结束录音');
             if (r8.success) {
@@ -297,7 +316,7 @@ class TestRunner {
               failed = true;
             }
             break;
-          case 9:
+          case 10:
             final waitDevice = device!;
             RecordingInfo? found;
             for (var remain = config.waitSeconds; remain > 0; remain--) {
@@ -323,7 +342,7 @@ class TestRunner {
               emit(i, status: StepStatus.pass, detail: '已获取录音 #${found.id} | ${found.fileName}');
             }
             break;
-          case 10:
+          case 11:
             if (audioFile == null) {
               emit(i, status: StepStatus.fail, detail: '没有可分析的音频文件');
               failed = true;

@@ -26,6 +26,7 @@ class C3TestPage extends StatefulWidget {
 class _C3TestPageState extends State<C3TestPage> {
   final TextEditingController _sn = TextEditingController();
   final TextEditingController _rssi = TextEditingController(text: '23');
+  final TextEditingController _rssiDay = TextEditingController(text: '29');
   final TextEditingController _playMs = TextEditingController(text: '2000');
   final TextEditingController _wait = TextEditingController(text: '10');
   final TextEditingController _audioThreshold = TextEditingController(text: '0.15');
@@ -55,6 +56,7 @@ class _C3TestPageState extends State<C3TestPage> {
     if (!mounted) return;
     setState(() {
       _rssi.text = _normalizeRssiText(prefs.getString('c3_rssi'));
+      _rssiDay.text = _normalizeRssiDayText(prefs.getString('c3_rssi_day'));
       _playMs.text = prefs.getString('c3_play_ms') ?? '2000';
       _wait.text = prefs.getString('c3_wait') ?? '10';
       _audioThreshold.text = prefs.getString('c3_audio_threshold') ?? '0.15';
@@ -74,9 +76,18 @@ class _C3TestPageState extends State<C3TestPage> {
     return '$v';
   }
 
+  /// 最近一天历史信号阈值：0~31 都可填，默认 29。
+  String _normalizeRssiDayText(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '29';
+    final v = int.tryParse(raw.trim());
+    if (v == null || v < 0 || v > 31) return '29';
+    return '$v';
+  }
+
   Future<void> _saveConfig() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('c3_rssi', _rssi.text);
+    await prefs.setString('c3_rssi_day', _rssiDay.text);
     await prefs.setString('c3_play_ms', _playMs.text);
     await prefs.setString('c3_wait', _wait.text);
     await prefs.setString('c3_audio_threshold', _audioThreshold.text);
@@ -95,6 +106,7 @@ class _C3TestPageState extends State<C3TestPage> {
     RecordStore.instance.removeListener(_onStoreChanged);
     _sn.dispose();
     _rssi.dispose();
+    _rssiDay.dispose();
     _playMs.dispose();
     _wait.dispose();
     _audioThreshold.dispose();
@@ -106,6 +118,8 @@ class _C3TestPageState extends State<C3TestPage> {
 
   TestConfig _config() => TestConfig(
         rssiThreshold: (int.tryParse(_rssi.text.trim()) ?? 23).clamp(0, 31).toInt(),
+        rssiDayThreshold:
+            (int.tryParse(_rssiDay.text.trim()) ?? 29).clamp(0, 31).toInt(),
         playDurationMs: (int.tryParse(_playMs.text) ?? 2000).clamp(100, 60000).toInt(),
         waitSeconds: (int.tryParse(_wait.text) ?? 10).clamp(1, 300).toInt(),
         audioThreshold: (double.tryParse(_audioThreshold.text) ?? 0.15).clamp(0.0, 1.0).toDouble(),
@@ -369,6 +383,8 @@ class _C3TestPageState extends State<C3TestPage> {
           child: Column(
             children: [
               _numberField(_rssi, '4G信号强度阈值（0~31，默认23，≥阈值算合格）'),
+              const SizedBox(height: 8),
+              _numberField(_rssiDay, '最近一天4G最高阈值（0~31，默认29，历史出现过 > 阈值算合格）'),
               const SizedBox(height: 8),
               _numberField(_playMs, '播放时长（毫秒，固定1000Hz）'),
               const SizedBox(height: 8),

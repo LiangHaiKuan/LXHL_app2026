@@ -79,28 +79,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-      - name: 体积报告（目标 ≤ 50 MB）
-        run: |
-          LIMIT=52428800
-          over=0
-          {
-            echo "### APK 体积"
-            echo ""
-            echo "| 文件 | 体积 | 结论 |"
-            echo "|---|---|---|"
-          } >> "$GITHUB_STEP_SUMMARY"
-          echo "========== APK 体积 =========="
-          for f in build/app/outputs/flutter-apk/*.apk; do
-            bytes=$(stat -c%s "$f")
-            mb=$(awk -v s="$bytes" 'BEGIN{printf "%.1f", s/1048576}')
-            if [ "$bytes" -le "$LIMIT" ]; then note="✅ ≤ 50MB"; else note="❌ 超 50MB"; over=1; fi
-            echo "${mb} MB   $(basename "$f")   ${note}"
-            echo "| $(basename "$f") | ${mb} MB | ${note} |" >> "$GITHUB_STEP_SUMMARY"
-          done
-          if [ "$over" = "1" ]; then
-            echo "::warning::有 APK 超过 50MB 目标线，需要继续压"
-          fi
-
       - name: 上传 APK
         uses: actions/upload-artifact@v4
         with:

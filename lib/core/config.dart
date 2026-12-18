@@ -58,6 +58,12 @@ class TestConfig {
   /// 23 就是 23，越大越好。判定规则：rssi >= 阈值 即为信号合格。
   /// 默认 23（2026-12-14 起，原 20）：现场要求"信号偏弱的机器不能放行"。
   int rssiThreshold;
+
+  /// 最近一天历史 4G 信号最高阈值（0~31），默认 29。
+  ///
+  /// 查最近 24 小时 002 心跳历史，只要出现过严格大于该值的档位就通过，
+  /// 查到即停止继续查询。
+  int rssiDayThreshold;
   int playDurationMs;
   int waitSeconds;
   double audioThreshold;
@@ -82,6 +88,7 @@ class TestConfig {
 
   TestConfig({
     this.rssiThreshold = 23,
+    this.rssiDayThreshold = 29,
     this.playDurationMs = 2000,
     this.waitSeconds = 10,
     this.audioThreshold = 0.15,
@@ -100,6 +107,7 @@ class TestConfig {
 
   Map<String, dynamic> toJson() => {
         'rssiThreshold': rssiThreshold,
+        'rssiDayThreshold': rssiDayThreshold,
         'playDurationMs': playDurationMs,
         'waitSeconds': waitSeconds,
         'audioThreshold': audioThreshold,
@@ -111,6 +119,7 @@ class TestConfig {
 
   factory TestConfig.fromJson(Map<String, dynamic> json) => TestConfig(
         rssiThreshold: (json['rssiThreshold'] as num?)?.toInt() ?? 23,
+        rssiDayThreshold: (json['rssiDayThreshold'] as num?)?.toInt() ?? 29,
         playDurationMs: (json['playDurationMs'] as num?)?.toInt() ?? 2000,
         waitSeconds: (json['waitSeconds'] as num?)?.toInt() ?? 10,
         audioThreshold: (json['audioThreshold'] as num?)?.toDouble() ?? 0.15,
@@ -129,6 +138,10 @@ class TestConfig {
 class AgingConfig {
   /// 4G 信号阈值（0~31），默认 23。
   int rssiThreshold;
+
+  /// 最近一天历史 4G 信号最高阈值（0~31），默认 29。
+  /// 最近 24h 出现过严格大于该值的信号即通过，查到即停止查询。
+  int rssiDayThreshold;
 
   /// 从整段录音里裁出多少秒来做分析（减少解码量）。
   int clipSeconds;
@@ -163,6 +176,7 @@ class AgingConfig {
 
   AgingConfig({
     this.rssiThreshold = 23,
+    this.rssiDayThreshold = 29,
     this.clipSeconds = 20,
     this.recordMinSec = 285,
     this.recordMaxSec = 315,
@@ -183,6 +197,7 @@ class AgingConfig {
 
   Map<String, dynamic> toJson() => {
         'rssiThreshold': rssiThreshold,
+        'rssiDayThreshold': rssiDayThreshold,
         'clipSeconds': clipSeconds,
         'recordMinSec': recordMinSec,
         'recordMaxSec': recordMaxSec,
@@ -196,6 +211,7 @@ class AgingConfig {
 
   factory AgingConfig.fromJson(Map<String, dynamic> json) => AgingConfig(
         rssiThreshold: (json['rssiThreshold'] as num?)?.toInt() ?? 23,
+        rssiDayThreshold: (json['rssiDayThreshold'] as num?)?.toInt() ?? 29,
         clipSeconds: (json['clipSeconds'] as num?)?.toInt() ?? 20,
         recordMinSec: (json['recordMinSec'] as num?)?.toInt() ?? 285,
         recordMaxSec: (json['recordMaxSec'] as num?)?.toInt() ?? 315,
@@ -212,6 +228,10 @@ class AgingConfig {
 class ShipConfig {
   /// 4G 信号阈值（0~31），默认 23。
   int rssiThreshold;
+
+  /// 最近一天历史 4G 信号最高阈值（0~31），默认 29。
+  /// 最近 24h 出现过严格大于该值的信号即通过，查到即停止查询。
+  int rssiDayThreshold;
 
   /// 下发重启后等多少秒再去查录音状态。
   int rebootWaitSeconds;
@@ -241,6 +261,7 @@ class ShipConfig {
 
   ShipConfig({
     this.rssiThreshold = 23,
+    this.rssiDayThreshold = 29,
     this.rebootWaitSeconds = 10,
     this.recordCheckTimeoutSeconds = 90,
     this.bleTimeoutSeconds = 65,
@@ -250,6 +271,7 @@ class ShipConfig {
 
   Map<String, dynamic> toJson() => {
         'rssiThreshold': rssiThreshold,
+        'rssiDayThreshold': rssiDayThreshold,
         'rebootWaitSeconds': rebootWaitSeconds,
         'recordCheckTimeoutSeconds': recordCheckTimeoutSeconds,
         'bleTimeoutSeconds': bleTimeoutSeconds,
@@ -259,6 +281,7 @@ class ShipConfig {
 
   factory ShipConfig.fromJson(Map<String, dynamic> json) => ShipConfig(
         rssiThreshold: (json['rssiThreshold'] as num?)?.toInt() ?? 23,
+        rssiDayThreshold: (json['rssiDayThreshold'] as num?)?.toInt() ?? 29,
         rebootWaitSeconds: (json['rebootWaitSeconds'] as num?)?.toInt() ?? 10,
         recordCheckTimeoutSeconds:
             (json['recordCheckTimeoutSeconds'] as num?)?.toInt() ?? 90,

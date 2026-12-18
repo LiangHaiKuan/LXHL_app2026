@@ -25,6 +25,7 @@ class ShipPage extends StatefulWidget {
 class _ShipPageState extends State<ShipPage> {
   final TextEditingController _sns = TextEditingController();
   final TextEditingController _rssi = TextEditingController(text: '23');
+  final TextEditingController _rssiDay = TextEditingController(text: '29');
   final TextEditingController _rebootWait = TextEditingController(text: '10');
   final TextEditingController _recordTimeout = TextEditingController(text: '90');
   final TextEditingController _bleTimeout = TextEditingController(text: '65');
@@ -78,8 +79,11 @@ class _ShipPageState extends State<ShipPage> {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
     final rssi = int.tryParse(p.getString('ship_rssi') ?? '');
+    final rssiDay = int.tryParse(p.getString('ship_rssi_day') ?? '');
     setState(() {
       _rssi.text = (rssi == null || rssi <= 0 || rssi > 31) ? '23' : '$rssi';
+      _rssiDay.text =
+          (rssiDay == null || rssiDay < 0 || rssiDay > 31) ? '29' : '$rssiDay';
       _rebootWait.text = p.getString('ship_reboot_wait') ?? '10';
       _recordTimeout.text = p.getString('ship_record_timeout') ?? '90';
       _bleTimeout.text = p.getString('ship_ble_timeout') ?? '65';
@@ -91,6 +95,7 @@ class _ShipPageState extends State<ShipPage> {
   Future<void> _saveConfig() async {
     final p = await SharedPreferences.getInstance();
     await p.setString('ship_rssi', _rssi.text);
+    await p.setString('ship_rssi_day', _rssiDay.text);
     await p.setString('ship_reboot_wait', _rebootWait.text);
     await p.setString('ship_record_timeout', _recordTimeout.text);
     await p.setString('ship_ble_timeout', _bleTimeout.text);
@@ -100,6 +105,8 @@ class _ShipPageState extends State<ShipPage> {
 
   ShipConfig _config() => ShipConfig(
         rssiThreshold: (int.tryParse(_rssi.text.trim()) ?? 23).clamp(0, 31),
+        rssiDayThreshold:
+            (int.tryParse(_rssiDay.text.trim()) ?? 29).clamp(0, 31),
         rebootWaitSeconds:
             (int.tryParse(_rebootWait.text.trim()) ?? 10).clamp(0, 300),
         recordCheckTimeoutSeconds:
@@ -225,6 +232,8 @@ class _ShipPageState extends State<ShipPage> {
           child: Column(
             children: [
               _numField(_rssi, '4G信号强度阈值（0~31，默认23，≥阈值算合格）'),
+              const SizedBox(height: 8),
+              _numField(_rssiDay, '最近一天4G最高阈值（0~31，默认29，历史出现过 > 阈值算合格）'),
               const SizedBox(height: 8),
               _numField(_rebootWait, '重启后等待秒数（默认10）'),
               const SizedBox(height: 8),

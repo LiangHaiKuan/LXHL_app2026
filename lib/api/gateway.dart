@@ -402,6 +402,99 @@ class ApiClient {
     return points;
   }
 
+  /// 查单台设备最近 [hours] 小时内 `dataType=002` 心跳历史，
+  /// 找 **严格大于** [threshold] 的 `4g_rssi` 档位。
+  ///
+  /// - 按时间从新到旧翻页，一旦查到 `rssi > threshold` 立刻停止查询返回通过；
+  /// - 没查到也翻完整个时间窗口，返回窗口内最高档位用于失败提示；
+  /// - 只保留 0~31 的有效值（过滤 001 精简心跳与 99 等哨兵值）；
+  /// - 服务端同时支持 `sn` + `beginTime/endTime`，这里再按本机时间窗口兜底过滤。
+  Future<RssiDayPeakResult> queryRssiDayPeak({
+    required String sn,
+    required int threshold,
+    int hours = 24,
+  }) async {
+    final now = DateTime.now();
+    final cutoff = now.millisecondsSinceEpoch - hours * 3600 * 1000;
+    final beginTime = _apiTime(now.subtract(Duration(hours: hours)));
+    final endTime = _apiTime(now.add(const Duration(minutes: 1)));
+    const pageSize = 200;
+    const maxPages = 60;
+    var validCount = 0;
+    var pages = 0;
+    int? maxRssi;
+
+    for (var page = 1; page <= maxPages; page++) {
+      final json = await _requestAny(
+        'GET',
+        ApiPath.heartbeatPage,
+        query: {
+          ApiParam.pageNo: page,
+          ApiParam.pageSize: pageSize,
+          PlatformField.sn: sn,
+          ApiParam.beginTime: beginTime,
+          ApiParam.endTime: endTime,
+        },
+      );
+      pages = page;
+      final rows = _rows(json);
+      if (rows.isEmpty) break;
+      var oldest = 0;
+      for (final row in rows) {
+        final timeMs = PlatformReader.asIntOr(row[PlatformField.createTime], 0);
+        if (timeMs > 0 && (oldest == 0 || timeMs < oldest)) oldest = timeMs;
+        if (timeMs < cutoff) continue;
+        final rowSn = PlatformReader.asString(row[PlatformField.sn]);
+        if (rowSn.isNotEmpty && rowSn != sn) continue;
+        final payload = parseRawPayload(row[PlatformField.rawPayload]);
+        if (payload[PlatformField.dataType]?.toString() != HeartbeatType.full) {
+          continue;
+        }
+        final rssi = PlatformReader.asInt(payload[PlatformField.rssi]);
+        if (rssi == null || rssi < 0 || rssi > 31) continue;
+        validCount++;
+        if (maxRssi == null || rssi > maxRssi) maxRssi = rssi;
+        if (rssi > threshold) {
+          AppLogger.instance.info(
+            '4G信号历史：$sn 近 $hours 小时查到 $rssi/31 > $threshold，'
+            '第 $page 页提前结束（共查 $validCount 条 002）',
+          );
+          return RssiDayPeakResult(
+            passed: true,
+            maxRssi: maxRssi,
+            hitRssi: rssi,
+            hitTimeMs: timeMs,
+            validCount: validCount,
+            pages: pages,
+            stoppedEarly: true,
+          );
+        }
+      }
+      if (rows.length < pageSize) break;
+      if (oldest > 0 && oldest < cutoff) break;
+    }
+
+    AppLogger.instance.info(
+      '4G信号历史：$sn 近 $hours 小时未出现 >$threshold 的信号'
+      '（最高 ${maxRssi ?? '-'}/31，共查 $validCount 条 002，$pages 页）',
+    );
+    return RssiDayPeakResult(
+      passed: false,
+      maxRssi: maxRssi,
+      hitRssi: null,
+      hitTimeMs: 0,
+      validCount: validCount,
+      pages: pages,
+      stoppedEarly: false,
+    );
+  }
+
+  static String _apiTime(DateTime t) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${t.year}-${two(t.month)}-${two(t.day)} '
+        '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+  }
+
   /// 设备台账接口：`/iot/my-device/page`。
   ///
   /// 注意它**不支持 `sn` 过滤**（传了会返回 total=0），只支持 `deviceNo`。

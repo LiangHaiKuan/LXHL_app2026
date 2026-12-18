@@ -26,6 +26,7 @@ class AgingPage extends StatefulWidget {
 class _AgingPageState extends State<AgingPage> {
   final TextEditingController _sns = TextEditingController();
   final TextEditingController _rssi = TextEditingController(text: '23');
+  final TextEditingController _rssiDay = TextEditingController(text: '29');
   final TextEditingController _clip = TextEditingController(text: '20');
   final TextEditingController _minSec = TextEditingController(text: '285');
   final TextEditingController _maxSec = TextEditingController(text: '315');
@@ -97,6 +98,7 @@ class _AgingPageState extends State<AgingPage> {
     for (final c in [
       _sns,
       _rssi,
+      _rssiDay,
       _clip,
       _minSec,
       _maxSec,
@@ -116,6 +118,7 @@ class _AgingPageState extends State<AgingPage> {
     if (!mounted) return;
     setState(() {
       _rssi.text = _normRssi(p.getString('aging_rssi'));
+      _rssiDay.text = _normRssiDay(p.getString('aging_rssi_day'));
       _clip.text = p.getString('aging_clip') ?? '20';
       _minSec.text = p.getString('aging_min_sec') ?? '285';
       _maxSec.text = p.getString('aging_max_sec') ?? '315';
@@ -134,9 +137,16 @@ class _AgingPageState extends State<AgingPage> {
     return '$v';
   }
 
+  String _normRssiDay(String? raw) {
+    final v = int.tryParse(raw?.trim() ?? '');
+    if (v == null || v < 0 || v > 31) return '29';
+    return '$v';
+  }
+
   Future<void> _saveConfig() async {
     final p = await SharedPreferences.getInstance();
     await p.setString('aging_rssi', _rssi.text);
+    await p.setString('aging_rssi_day', _rssiDay.text);
     await p.setString('aging_clip', _clip.text);
     await p.setString('aging_min_sec', _minSec.text);
     await p.setString('aging_max_sec', _maxSec.text);
@@ -153,6 +163,8 @@ class _AgingPageState extends State<AgingPage> {
     final maxSec = (int.tryParse(_maxSec.text.trim()) ?? 315).clamp(10, 3600);
     return AgingConfig(
       rssiThreshold: (int.tryParse(_rssi.text.trim()) ?? 23).clamp(0, 31),
+      rssiDayThreshold:
+          (int.tryParse(_rssiDay.text.trim()) ?? 29).clamp(0, 31),
       clipSeconds: (int.tryParse(_clip.text.trim()) ?? 20).clamp(3, 120),
       recordMinSec: minSec <= maxSec ? minSec : maxSec,
       recordMaxSec: minSec <= maxSec ? maxSec : minSec,
@@ -285,6 +297,8 @@ class _AgingPageState extends State<AgingPage> {
           child: Column(
             children: [
               _numField(_rssi, '4G信号强度阈值（0~31，默认23，≥阈值算合格）'),
+              const SizedBox(height: 8),
+              _numField(_rssiDay, '最近一天4G最高阈值（0~31，默认29，历史出现过 > 阈值算合格）'),
               const SizedBox(height: 8),
               _numField(_clip, '裁剪分析长度（秒，默认20，只解这么多省算力）'),
               const SizedBox(height: 8),

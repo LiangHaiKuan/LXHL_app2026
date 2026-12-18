@@ -8,6 +8,7 @@ import '../data/api_client.dart';
 import '../data/models.dart';
 import 'audio_service.dart';
 import 'command_util.dart';
+import 'rssi_day_check.dart';
 import 'test_runner.dart';
 
 /// 老化验收：设备自己在循环放「2 秒静音 + 1 秒 1kHz」，
@@ -18,8 +19,9 @@ import 'test_runner.dart';
 ///   1 下发结束录音（清场）
 ///   2 读取心跳报文（dataType=002，含 4G/录音状态）
 ///   3 4G 信号强度
-///   4 找录音并分析（不合格就换下一条，最多 N 次）
-///   5 下发结束录音（收尾，即使前面失败也执行）
+///   4 最近一天 4G 最高
+///   5 找录音并分析（不合格就换下一条，最多 N 次）
+///   6 下发结束录音（收尾，即使前面失败也执行）
 class AgingRunner {
   AgingRunner({
     required this.api,
@@ -41,19 +43,20 @@ class AgingRunner {
   final void Function(String path, String caption)? onAudioReady;
 
   /// 「找录音并分析」这一步的下标：只有它允许点状态试听。
-  static const int audioStepIndex = 4;
+  static const int audioStepIndex = 5;
 
   static const stepNames = [
     '设备是否在线',
     '下发结束录音（清场）',
     '读取心跳报文',
     '4G 信号强度',
+    '最近一天4G最高',
     '找录音并分析',
     '下发结束录音',
   ];
 
   /// 「下发结束录音」收尾步的下标：它是**必跑**的，前置失败也要执行。
-  static const int cleanupStepIndex = 5;
+  static const int cleanupStepIndex = 6;
 
   Future<BatchItemResult> run({
     required String sn,
@@ -215,6 +218,24 @@ class AgingRunner {
             }
             break;
           case 4:
+            emit(i,
+                status: StepStatus.running,
+                detail:
+                    '查询最近 24 小时历史 4G 信号（出现 >${config.rssiDayThreshold} 即通过）…');
+            final dayCheck = await checkRssiDayPeak(
+              api: api,
+              sn: sn,
+              threshold: config.rssiDayThreshold,
+            );
+            if (dayCheck.passed) {
+              emit(i, status: StepStatus.pass, detail: dayCheck.detail);
+            } else {
+              emit(i, status: StepStatus.fail, detail: dayCheck.detail);
+              failed = true;
+              failReason = dayCheck.failReason;
+            }
+            break;
+          case 5:
             final cur = device!;
             final sinceMs = DateTime.now().millisecondsSinceEpoch -
                 config.recentHours * 3600 * 1000;
@@ -367,7 +388,7 @@ class AgingRunner {
               failReason = '录音分析未通过（${triedLog.join(' / ')}）';
             }
             break;
-          case 5:
+          case 6:
             // 收尾：不管前面成没成，都把录音停掉，避免影响下一台设备。
             if (device == null) {
               emit(i, status: StepStatus.skipped, detail: '没有设备信息，无法下发');

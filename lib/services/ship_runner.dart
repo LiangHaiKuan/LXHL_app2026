@@ -4,6 +4,7 @@ import '../core/logger.dart';
 import '../data/api_client.dart';
 import '../data/models.dart';
 import 'command_util.dart';
+import 'rssi_day_check.dart';
 import 'test_runner.dart';
 
 /// 发货前整备：把设备设成「开机自动录音」，重启一次让配置生效，
@@ -16,7 +17,8 @@ import 'test_runner.dart';
 ///   3 等待重启（默认 10 秒，可配）
 ///   4 检查是否在录音（轮询 002 心跳里的 recordStatus）
 ///   5 4G 信号强度
-///   6 下发蓝牙格式化指令（BLE 直连，等 FF55AA001401 回包）
+///   6 最近一天 4G 最高
+///   7 下发蓝牙格式化指令（BLE 直连，等 FF55AA001401 回包）
 class ShipRunner {
   ShipRunner({
     required this.api,
@@ -37,11 +39,12 @@ class ShipRunner {
     '等待重启',
     '检查是否在录音',
     '4G 信号强度',
+    '最近一天4G最高',
     '下发蓝牙格式化指令',
   ];
 
   /// 蓝牙格式化那一步的下标。
-  static const int bluetoothStepIndex = 6;
+  static const int bluetoothStepIndex = 7;
 
   Future<BatchItemResult> run({
     required String sn,
@@ -259,6 +262,24 @@ class ShipRunner {
             }
             break;
           case 6:
+            emit(i,
+                status: StepStatus.running,
+                detail:
+                    '查询最近 24 小时历史 4G 信号（出现 >${config.rssiDayThreshold} 即通过）…');
+            final dayCheck = await checkRssiDayPeak(
+              api: api,
+              sn: sn,
+              threshold: config.rssiDayThreshold,
+            );
+            if (dayCheck.passed) {
+              emit(i, status: StepStatus.pass, detail: dayCheck.detail);
+            } else {
+              emit(i, status: StepStatus.fail, detail: dayCheck.detail);
+              failed = true;
+              failReason = dayCheck.failReason;
+            }
+            break;
+          case 7:
             // 蓝牙格式化走 BLE 直连：平台指令白名单里没有这条，
             // 实测「蓝牙格式化/格式化蓝牙/蓝牙恢复出厂」下发给平台都被拒。
             // 每台的蓝牙名就是它的 SM 码，所以按 sn 扫就一定连对这台。

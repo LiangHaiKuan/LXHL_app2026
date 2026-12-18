@@ -370,6 +370,43 @@ class RssiPoint {
   final int heartbeatId;
 }
 
+/// 单台设备「最近一天 4G 历史最高信号」检查结果。
+///
+/// 扫描近 24 小时 `dataType=002` 心跳，按时间从新到旧查；
+/// 一旦遇到 `rssi > 阈值` 立即停止翻页并返回 [passed] = true。
+class RssiDayPeakResult {
+  const RssiDayPeakResult({
+    required this.passed,
+    required this.maxRssi,
+    required this.hitRssi,
+    required this.hitTimeMs,
+    required this.validCount,
+    required this.pages,
+    required this.stoppedEarly,
+  });
+
+  /// 是否在最近一天内查到严格大于阈值的信号。
+  final bool passed;
+
+  /// 实际扫描到的有效 002 样本里的最高档位；无样本为 null。
+  final int? maxRssi;
+
+  /// 命中阈值的那条信号档位；未通过为 null。
+  final int? hitRssi;
+
+  /// 命中阈值的那条心跳时间（毫秒）；未通过为 0。
+  final int hitTimeMs;
+
+  /// 本次实际检查的有效 002 心跳条数。
+  final int validCount;
+
+  /// 翻了多少页心跳日志。
+  final int pages;
+
+  /// 是否因为查到大于阈值的信号而提前结束查询。
+  final bool stoppedEarly;
+}
+
 /// 设备台账（`/iot/my-device/page`）里一台设备的批量操作状态。
 ///
 /// 台账一行就是一台设备的最新快照，批量读（200 条/页）比逐台查心跳快两个量级。
