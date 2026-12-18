@@ -41,7 +41,7 @@ class CommonConfig {
       String.fromEnvironment('DAV_PASSWORD', defaultValue: '');
 
   /// 内测版本解锁密码（输入后可发现并下载其他系列 App）。
-  static const String betaPassword =
+  static const String betaPasswordEnv =
       String.fromEnvironment('BETA_PASSWORD', defaultValue: '');
 
   /// 设备代号（手机型号 ASCII 清洗值），未配置时由上层自行生成/补充。
