@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../common/anomaly_stats/anomaly_stats_page.dart';
 import '../common/common_services.dart';
+import '../common/config_sync/config_sync_page.dart';
+import '../common/csv_upload/csv_upload_page.dart';
 import '../common/feedback/feedback_page.dart';
 import '../common/update/update_page.dart';
 import '../core/debug_gesture.dart';
@@ -226,6 +228,48 @@ class MorePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => AnomalyStatsPage(
+                        services: CommonServices.instance,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              DebugZone(
+                name: 'CSV表格自动上传入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.table_chart_outlined),
+                  title: const Text('CSV表格自动上传'),
+                  subtitle: const Text(
+                    '每 10 分钟自动上传 CSV：登记目录 / 上传记录表 / 不重复不遗漏（默认开启）',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CsvUploadPage(
+                        services: CommonServices.instance,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              DebugZone(
+                name: '通用配置上传下载入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.settings_backup_restore),
+                  title: const Text('通用配置上传/下载'),
+                  subtitle: const Text(
+                    '下载云端 config/default.json / 输入密码上传本地配置',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ConfigSyncPage(
                         services: CommonServices.instance,
                       ),
                     ),

@@ -8,7 +8,7 @@
 - 新增依赖：`qr_flutter`（生成问卷二维码）、`url_launcher`（调系统浏览器打开飞书链接；`ci/AndroidManifest.xml` 增加 VIEW http/https queries 声明）。
 
 ### 新增：软件更新完整链路（更多 → 通用基础模块 → 软件更新）
-- 坚果云 WebDAV 账号/应用密码、内测密码按需求直接写在 `lib/common/config/common_config.dart`（`--dart-define` 仍可覆盖）。
+- 坚果云 WebDAV 账号/应用密码、内测密码按需求直接写在 `lib/common/common_config.dart`（`--dart-define` 仍可覆盖）。
 - **本 App 更新**：检查云端 `{app}/update/` 最高版本 → 数值比较（1.10.0 > 1.9.0）→ 下载 zip（进度条 + 已下载/总大小/百分比）→ 解压只取 `.apk` → 调系统安装器。
 - **每天自动检查一次**：App 启动时检查自己是否有新版本（SharedPreferences 记日期，当天只自动查一次）；有新版本弹窗提示，点「去更新」进软件更新页。页面可随时手动「检查更新」。
 - **内测密码解锁其他系列 App**：默认只更新本 App；输入内测密码 `lxhl` 解锁后，列云盘总目录并只显示 `update/` 下有 `{目录}-vX.Y.Z.zip` 的其他系列 App，可逐个「下载并安装」（同样带下载进度）。

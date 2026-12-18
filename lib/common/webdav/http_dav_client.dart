@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-import '../config/common_config.dart';
+import '../common_config.dart';
 import 'dav_client.dart';
 import 'dav_models.dart';
 

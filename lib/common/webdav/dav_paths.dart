@@ -31,9 +31,9 @@ class DavPaths {
   static String deviceConfig(String appCode, String deviceId) =>
       '$appCode/$deviceId/config.json';
 
-  /// CSV 目标目录：`{app}/CSV/{typeN}/{YYYY-MM}/`。
-  static String csvDir(String appCode, String csvType, String month) =>
-      '$appCode/CSV/$csvType/$month';
+  /// CSV 月份目录（v4.8 扁平化）：`{app}/CSV/{YYYY-MM}/`。
+  static String csvMonthDir(String appCode, String month) =>
+      '$appCode/CSV/$month';
 
   /// 共享只读目录：异常统计模块（所有 App 共用，App 只读不写）。
   static const String anomalyStatsDir = 'LXHL_anomaly_stats';

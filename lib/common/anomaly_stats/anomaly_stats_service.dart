@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config/common_config.dart';
+import '../common_config.dart';
 import '../webdav/dav_client.dart';
 import '../webdav/dav_models.dart';
 import '../webdav/dav_paths.dart';

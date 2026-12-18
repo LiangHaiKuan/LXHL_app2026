@@ -1,5 +1,7 @@
+import 'dart:async';
+
+import '../common/common_config.dart';
 import '../common/common_services.dart';
-import '../common/config/common_config.dart';
 
 /// 通用基础模块（`lib/common/`）接入本 App 的唯一配置点。
 ///
@@ -17,6 +19,9 @@ CommonConfig buildCommonConfig() {
 }
 
 /// 把通用模块全局服务绑定到本 App 配置；在 `runApp` 之前调用一次。
+///
+/// 同时启动「CSV 表格自动上传」库（默认开关打开，每 10 分钟检查一次）。
 void bindCommonServices() {
   CommonServices.configure(buildCommonConfig());
+  unawaited(CommonServices.instance.csvUpload.start());
 }
