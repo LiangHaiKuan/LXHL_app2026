@@ -7,6 +7,7 @@ import '../core/logger.dart';
 import '../data/api_client.dart';
 import '../scan_input/scan_input.dart';
 import '../services/batch_queue.dart';
+import '../services/csv_auto_export.dart';
 import '../services/csv_export.dart';
 import '../services/ship_runner.dart';
 import '../widgets/queue_result_table.dart';
@@ -140,7 +141,7 @@ class _ShipPageState extends State<ShipPage> {
     await _queue.start(list);
   }
 
-  /// 手动导出待导出记录（导完即清空，不重复；满 20 条或满 1 小时也会自动导出）。
+  /// 手动导出「全部记录」（含之前已自动导出过的；只要没删除就全部导出）。
   Future<void> _exportCsv() async {
     if (_exporting) return;
     setState(() => _exporting = true);
@@ -149,7 +150,7 @@ class _ShipPageState extends State<ShipPage> {
       if (!mounted) return;
       if (files.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('没有待导出的新增记录（满 20 条或满 1 小时自动导出）')),
+          const SnackBar(content: Text('没有可导出的记录')),
         );
       }
     } catch (e) {
@@ -310,7 +311,14 @@ class _ShipPageState extends State<ShipPage> {
                   OutlinedButton(
                     onPressed: _queue.items.isEmpty || running
                         ? null
-                        : () => setState(_queue.items.clear),
+                        : () {
+                            final table = _queue.tableRows();
+                            setState(_queue.items.clear);
+                            CsvAutoExport.instance.removeRows(
+                              CsvExport.businessShip,
+                              table,
+                            );
+                          },
                     child: const Text('清空结果'),
                   ),
                   FilledButton.icon(

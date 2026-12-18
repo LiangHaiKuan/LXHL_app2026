@@ -232,10 +232,10 @@ class BatchQueueController extends ChangeNotifier {
     }
   }
 
-  /// 手动导出当前类型待导出数据（导完即清空，不重复）。
+  /// 手动导出该类型全部记录（含之前已自动导出过的）。
   Future<List<String>> exportCsv(String tag) {
     final name = csvBusinessName.isEmpty ? tag : csvBusinessName;
-    return CsvAutoExport.instance.flush(name, share: true);
+    return CsvAutoExport.instance.exportAll(name, share: true);
   }
 }
 

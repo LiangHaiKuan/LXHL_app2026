@@ -101,12 +101,23 @@ class RecordStore extends ChangeNotifier {
     testRecords.removeAt(0);
     await _saveTest();
     notifyListeners();
+    // 用户删掉最新一行后，CSV 全量记录同步删掉最后写入的那一行。
+    try {
+      await CsvAutoExport.instance.removeLastRow(CsvExport.businessPcbTest);
+    } catch (e) {
+      debugPrint('PCB测试记录同步删除失败：$e');
+    }
   }
 
   Future<void> clearTestRecords() async {
     testRecords.clear();
     await _saveTest();
     notifyListeners();
+    try {
+      await CsvAutoExport.instance.clearType(CsvExport.businessPcbTest);
+    } catch (e) {
+      debugPrint('PCB测试记录同步清空失败：$e');
+    }
   }
 
   Future<void> addCommandBatch(CommandBatchRecord batch) async {
@@ -128,12 +139,40 @@ class RecordStore extends ChangeNotifier {
     commandBatches.removeWhere((e) => e.id == id);
     await _saveBatches();
     notifyListeners();
+    await _syncCommandHistory();
   }
 
   Future<void> clearCommandBatches() async {
     commandBatches.clear();
     await _saveBatches();
     notifyListeners();
+    try {
+      await CsvAutoExport.instance.clearType(CsvExport.businessCommand);
+    } catch (e) {
+      debugPrint('C3指令记录同步清空失败：$e');
+    }
+  }
+
+  /// 删除某张指令表格后，用剩余表格重建 C3 指令记录的 CSV 全量数据。
+  Future<void> _syncCommandHistory() async {
+    try {
+      if (commandBatches.isEmpty) {
+        await CsvAutoExport.instance.clearType(CsvExport.businessCommand);
+        return;
+      }
+      final table = <List<dynamic>>[];
+      for (final batch in commandBatches.reversed) {
+        final t = commandBatchTable(batch);
+        if (table.isEmpty) table.add(t.first);
+        table.addAll(t.skip(1));
+      }
+      await CsvAutoExport.instance.replaceTypeRows(
+        CsvExport.businessCommand,
+        table,
+      );
+    } catch (e) {
+      debugPrint('C3指令记录同步删除失败：$e');
+    }
   }
 
   List<String> heartbeatColumns() {
@@ -186,26 +225,27 @@ class RecordStore extends ChangeNotifier {
     ];
   }
 
-  /// 手动导出「PCB测试记录」当前待导出数据（导完即清空，不重复）。
+  /// 手动导出「PCB测试记录」全部记录（含之前已自动导出过的）。
   Future<List<String>> exportTestCsv() {
-    return CsvAutoExport.instance.flush(
+    return CsvAutoExport.instance.exportAll(
       CsvExport.businessPcbTest,
       share: true,
     );
   }
 
-  /// 手动导出「C3指令记录」当前待导出数据（导完即清空，不重复）。
+  /// 手动导出「导出这张表格」：导出该张指令表格的全部行，并标记已导出。
   Future<List<String>> exportCommandCsv(CommandBatchRecord batch) {
-    return CsvAutoExport.instance.flush(
+    return CsvAutoExport.instance.exportRows(
       CsvExport.businessCommand,
+      commandBatchTable(batch),
       share: true,
     );
   }
 
-  /// 「导出全部指令记录」：显式全量快照（手动按钮，不进入自动队列）。
+  /// 「导出全部指令记录」：显式全量快照（手动按钮），并标记已导出避免自动重复。
   Future<void> exportAllCommandCsv() async {
     final allRows = <List<dynamic>>[];
-    for (final batch in commandBatches) {
+    for (final batch in commandBatches.reversed) {
       final table = commandBatchTable(batch);
       if (allRows.isEmpty) {
         allRows.add(table.first);
@@ -217,5 +257,10 @@ class RecordStore extends ChangeNotifier {
       businessName: CsvExport.businessAllCommand,
       table: allRows,
     );
+    try {
+      await CsvAutoExport.instance.markAllExported(CsvExport.businessCommand);
+    } catch (e) {
+      debugPrint('C3指令记录标记已导出失败：$e');
+    }
   }
 }

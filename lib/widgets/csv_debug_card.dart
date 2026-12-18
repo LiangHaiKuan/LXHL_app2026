@@ -5,8 +5,8 @@ import 'section_card.dart';
 
 /// 更多页里的 CSV 导出调试卡片（测试用）。
 ///
-/// 显示 7 类 CSV 当前待导出条数；点「全部导出一次」把各类型待导出容器
-/// 立刻各导出一个 CSV（导完即清空，不重复），并登记自动上传云端。
+/// 显示 7 类 CSV 当前待导出条数；点「全部导出一次」把各类型**全部记录**
+/// （含已自动导出过的）立刻各导出一个 CSV，并标记已导出、登记自动上传云端。
 class CsvDebugExportCard extends StatefulWidget {
   const CsvDebugExportCard({super.key});
 
@@ -31,7 +31,7 @@ class _CsvDebugExportCardState extends State<CsvDebugExportCard> {
       if (!mounted) return;
       if (files.isEmpty) {
         setState(() {
-          _result = '没有待导出的记录：7 类 CSV 待导出容器都是空的';
+          _result = '没有可导出的记录：7 类 CSV 都还没有任何记录';
         });
       } else {
         final names = files
@@ -61,8 +61,8 @@ class _CsvDebugExportCardState extends State<CsvDebugExportCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            '测试时：每测一条记录先进「待导出容器」，满 20 条或满 1 小时自动导出；'
-            '这里可随时手动触发全部 7 类 CSV 各导出一次。',
+            '测试时：新记录先进「待导出」，未导出满 20 条或满 1 小时自动导出一批；'
+            '这里可随时手动把 7 类 CSV 的全部记录（含已自动导出过的）各导出一次。',
             style: TextStyle(fontSize: 12.5, height: 1.45),
           ),
           const SizedBox(height: 8),
@@ -116,7 +116,7 @@ class _CsvDebugExportCardState extends State<CsvDebugExportCard> {
           FilledButton.icon(
             onPressed: _busy ? null : _flushAll,
             icon: const Icon(Icons.file_upload_outlined),
-            label: Text(_busy ? '导出中…' : '全部导出一次（测试用）'),
+            label: Text(_busy ? '导出中…' : '全部导出一次（导出全部记录）'),
             style: FilledButton.styleFrom(
               minimumSize: const Size(double.infinity, 42),
             ),

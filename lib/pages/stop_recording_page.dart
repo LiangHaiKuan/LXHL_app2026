@@ -191,13 +191,13 @@ class _StopRecordingPageState extends State<StopRecordingPage> {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final files = await CsvAutoExport.instance.flush(
+      final files = await CsvAutoExport.instance.exportAll(
         CsvExport.businessStopRecording,
         share: true,
       );
       if (!mounted) return;
       if (files.isEmpty) {
-        _toast('没有待导出的新增记录（满 20 条或满 1 小时自动导出）');
+        _toast('没有可导出的记录');
       }
     } catch (e) {
       if (mounted) _toast('导出失败：$e');
