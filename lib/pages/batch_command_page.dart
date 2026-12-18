@@ -1,13 +1,11 @@
 import 'dart:io';
 
-import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../data/api_client.dart';
 import '../services/batch_command_runner.dart';
+import '../services/csv_export.dart';
 import '../services/sm_file_parser.dart';
 import '../widgets/batch_command_table.dart';
 import '../widgets/section_card.dart';
@@ -194,19 +192,10 @@ class _BatchCommandPageState extends State<BatchCommandPage> {
     if (_sharing || _entries.isEmpty) return;
     setState(() => _sharing = true);
     try {
-      final csv = const ListToCsvConverter()
-          .convert(BatchCommandCsv.rows(_entries));
-      final docs = await getApplicationDocumentsDirectory();
-      final dir = Directory('${docs.path}/C3Records');
-      if (!await dir.exists()) await dir.create(recursive: true);
-      final ts = DateTime.now()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .replaceAll('.', '-')
-          .substring(0, 19);
-      final file = File('${dir.path}/整批指令下发记录_$ts.csv');
-      await file.writeAsString('\uFEFF$csv', flush: true);
-      await Share.shareXFiles([XFile(file.path)], subject: '整批指令下发记录 $ts');
+      await CsvExport.writeAndShare(
+        businessName: CsvExport.businessBatchCommand,
+        table: BatchCommandCsv.rows(_entries),
+      );
     } catch (e) {
       if (mounted) _toast('导出失败：$e');
     } finally {

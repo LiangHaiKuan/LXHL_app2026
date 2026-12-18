@@ -73,6 +73,14 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    // CSV 第一行 #meta 用：原始手机型号（Build.MODEL）等。
+                    "getDeviceInfo" -> {
+                        result.success(mapOf(
+                            "model" to (Build.MODEL ?: ""),
+                            "manufacturer" to (Build.MANUFACTURER ?: ""),
+                            "brand" to (Build.BRAND ?: "")
+                        ))
+                    }
                     "decodeToPcm" -> {
                         val input = call.argument<String>("inputPath")
                         val output = call.argument<String>("outputPath")

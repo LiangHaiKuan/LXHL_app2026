@@ -56,6 +56,48 @@ await CommonServices.instance.csvUpload.registerDirectory('/storage/.../exports'
   - PUT 前 `PROPFIND` 同月目录查重，重名在扩展名前加 `_01`/`_02`（不覆盖）；
 - 上传成功后**不删除本地 CSV**。
 
+## CSV 内容/命名模板（`csv_format.dart`，架构文档 §6.5 schema=2）
+
+所有 App 导出 CSV 统一走 `CsvFormat`，不要各写各的：
+
+```dart
+class CsvMeta {
+  const CsvMeta({
+    required String app,          // 云盘目录名，如 C3-4G
+    required String appVersion,   // APK 版本号
+    required String device,       // 型号 ASCII 清洗值（device_id）
+    required String phoneModel,   // 原始型号 Build.MODEL
+    required DateTime created,    // 生成时间（本地时间到秒）
+    String timezone = '',         // 留空按 created 自动算，如 +08:00
+  });
+  String toLine();                // #meta,schema=2,app=...,app_version=...,device=...,phone_model=...,created=...,timezone=...
+}
+
+class CsvFormat {
+  static const int schema = 2;
+  static String build({required List<List<dynamic>> table, required CsvMeta meta});
+  static String fileName(String businessName, DateTime createdAt); // {中文业务名}_{yyyyMMdd_HHmmss}.csv
+  static String cleanBusinessName(String raw);
+  static String cleanMetaValue(String raw);
+  static String timestamp(DateTime t);        // yyyyMMdd_HHmmss
+  static String timezoneOffset(DateTime t);   // +08:00
+}
+```
+
+内容硬规则：**第 1 行 `#meta` 元数据 → 第 2 行表头 → 第 3 行起数据行**；
+UTF-8 带 BOM（写文件时加 `\uFEFF`）；`#meta` 各值禁止半角逗号/双引号/换行（自动替换为空格）；
+文件名时间戳必须与 `created` 一致。
+
+App 层调用示例（本 App 封装在 `lib/services/csv_export.dart`）：
+
+```dart
+await CsvExport.writeAndShare(
+  businessName: CsvExport.businessPcbTest, // 中文业务名
+  table: rows,                             // 第 1 行表头，其余数据
+); // 写 C3Records/{中文业务名}_{时间}.csv + 登记目录 + 调分享；定时任务自动上传
+```
+
+
 ## 本地上传记录表（“配置表格”）
 
 - 位置：`{App 文档目录}/common/csv_upload/ledger.csv`（UTF-8 带 BOM，可直接用 Excel 打开）

@@ -2,6 +2,13 @@
 
 ## 1.0.0（2026-12）
 
+### 新增：CSV 统一格式（#meta）与自动上传登记
+- 所有测试模块导出的 CSV 统一按架构文档 §6.5（schema=2）输出：**第 1 行 `#meta` 元数据**（app、app_version、device、phone_model、created、timezone）、**第 2 行表头**、**第 3 行起数据**，UTF-8 带 BOM。
+- 文件名统一为 **`{中文业务名}_{yyyyMMdd_HHmmss}.csv`**，时间戳与 `#meta` 的 `created` 一致。
+- 覆盖全部 CSV 导出位置：PCB测试记录、老化验收记录、发货整备记录、停止录音操作记录、整批信号分析、整批指令下发记录、C3指令记录、C3全部指令记录。
+- 所有 CSV 保存到同一目录 `C3Records/`；App 启动时及每次导出时都会把该目录登记到通用模块「CSV表格自动上传」库，每 10 分钟自动上传到云端 `C3-4G/CSV/{YYYY-MM}/`（已传不重传、失败自动重试、本地不删除）。
+- 设备标识取手机原始型号（`Build.MODEL`）：`phone_model` 原样记录，`device` 为 ASCII 清洗后的稳定标识。
+
 ### 新增：问题反馈 + 异常调查统计表（更多 → 通用基础模块）
 - **问题反馈**（`lib/common/feedback/feedback_page.dart`）：进入页面自动 GET `{app}/feedback.txt` 显示在编辑框；可直接手写修改，点「推送（覆盖云端）」全量 PUT 覆盖；仅手动「刷新 / 推送」按钮，不做自动刷新/轮询；拉取 404 当空文本，失败保留本地内容并提示；推送空内容前二次确认防误清空。
 - **异常调查统计表**（`lib/common/anomaly_stats/anomaly_stats_page.dart`）：进入页面 GET 共享只读 `LXHL_anomaly_stats/config.json`，按配置顺序每个问卷一张卡片：**二维码 → 问卷代号（名称）→ 链接 → 「复制链接」（复制二维码内容）→ 「浏览器打开」**；配置里有多少个问卷就显示多少个；云端刷新失败自动用上次成功的本地缓存兜底（SharedPreferences），无缓存提示「异常统计配置暂不可用」。

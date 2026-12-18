@@ -149,14 +149,27 @@ class RecordStore extends ChangeNotifier {
   }
 
   Future<void> exportTestCsv() async {
-    final rows = testRecordsTable();
-    final csv = const ListToCsvConverter().convert(rows);
-    await _shareCsv('PCB测试记录_${_timestamp()}.csv', csv);
+    // 界面一次只取 10 行；导出要拿全部记录（表头只保留一行）。
+    final rows = <List<dynamic>>[];
+    for (var page = 0;; page++) {
+      final table = testRecordsTable(page: page);
+      if (rows.isEmpty) {
+        rows.add(table.first);
+      }
+      rows.addAll(table.skip(1));
+      if (table.length < 11) break;
+    }
+    await CsvExport.writeAndShare(
+      businessName: CsvExport.businessPcbTest,
+      table: rows,
+    );
   }
 
   Future<void> exportCommandCsv(CommandBatchRecord batch) async {
-    final csv = const ListToCsvConverter().convert(commandBatchTable(batch));
-    await _shareCsv('C3指令记录_${batch.id}.csv', csv);
+    await CsvExport.writeAndShare(
+      businessName: CsvExport.businessCommand,
+      table: commandBatchTable(batch),
+    );
   }
 
   Future<void> exportAllCommandCsv() async {
@@ -169,20 +182,9 @@ class RecordStore extends ChangeNotifier {
       allRows.addAll(table.skip(1));
     }
     if (allRows.isEmpty) allRows.add(['没有记录']);
-    final csv = const ListToCsvConverter().convert(allRows);
-    await _shareCsv('C3全部指令记录_${_timestamp()}.csv', csv);
+    await CsvExport.writeAndShare(
+      businessName: CsvExport.businessAllCommand,
+      table: allRows,
+    );
   }
-
-  Future<void> _shareCsv(String name, String csv) async {
-    final dir = await _dir();
-    final file = File('${dir.path}/$name');
-    await file.writeAsString('\uFEFF$csv', flush: true);
-    await Share.shareXFiles([XFile(file.path)], subject: name);
-  }
-
-  String _timestamp() => DateTime.now()
-      .toIso8601String()
-      .replaceAll(':', '-')
-      .replaceAll('.', '-')
-      .substring(0, 19);
 }

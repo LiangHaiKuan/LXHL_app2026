@@ -218,18 +218,7 @@ class BatchQueueController extends ChangeNotifier {
   }
 
   Future<void> exportCsv(String tag) async {
-    final csv = const ListToCsvConverter().convert(tableRows());
-    final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory('${docs.path}/C3Records');
-    if (!await dir.exists()) await dir.create(recursive: true);
-    final ts = DateTime.now()
-        .toIso8601String()
-        .replaceAll(':', '-')
-        .replaceAll('.', '-')
-        .substring(0, 19);
-    final file = File('${dir.path}/${tag}_$ts.csv');
-    await file.writeAsString('\uFEFF$csv', flush: true);
-    await Share.shareXFiles([XFile(file.path)], subject: '$tag $ts');
+    await CsvExport.writeAndShare(businessName: tag, table: tableRows());
   }
 }
 

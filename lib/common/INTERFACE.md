@@ -87,6 +87,18 @@ abstract class CsvUploadService {
 - 已上传且未变化跳过，失败/待传下一轮重试；**不删本地文件、不解析 CSV**；
 - 页面 `CsvUploadPage`（更多 → 通用基础模块 → CSV表格自动上传）。
 
+CSV 内容/命名模板（`CsvFormat` / `CsvMeta`，架构文档 §6.5 schema=2）：
+
+```dart
+String buildCsv({required List<List<dynamic>> table, required CsvMeta meta}); // #meta + 表头 + 数据
+String csvFileName(String businessName, DateTime createdAt); // {中文业务名}_{yyyyMMdd_HHmmss}.csv
+```
+
+- 第 1 行 `#meta,schema=2,app=...,app_version=...,device=...,phone_model=...,created=...,timezone=...`；
+- 第 2 行表头，第 3 行起数据；UTF-8 带 BOM；
+- 本 App 所有导出统一走 `lib/services/csv_export.dart` 的 `CsvExport.writeAndShare(...)`，
+  写入 `{文档目录}/C3Records/` 并自动登记目录（启动时 `CsvExport.registerOutputDirectory()` 也会登记）。
+
 ### 4.2 通用配置上传/下载 `ConfigSyncService`
 
 ```dart

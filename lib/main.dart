@@ -17,6 +17,7 @@ import 'pages/debug_page.dart';
 import 'pages/more_page.dart';
 import 'pages/ship_page.dart';
 import 'scan_input/scan_input.dart';
+import 'services/csv_export.dart';
 import 'widgets/version_dialog.dart';
 
 /// 调试基座参数（跟 pubspec 保持一致）。
@@ -30,6 +31,8 @@ void main() {
       WidgetsFlutterBinding.ensureInitialized();
       // 通用基础模块先绑定本 App 云盘目录（C3-4G），再启动其它逻辑。
       bindCommonServices();
+      // 统一 CSV 输出目录登记到自动上传库（默认每 10 分钟检查一次）。
+      await CsvExport.registerOutputDirectory();
 
       await DebugBase.start(
         appId: kAppId,

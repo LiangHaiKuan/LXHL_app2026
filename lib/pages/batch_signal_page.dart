@@ -1,13 +1,11 @@
 import 'dart:io';
 
-import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../data/api_client.dart';
 import '../services/batch_signal.dart';
+import '../services/csv_export.dart';
 import '../services/sm_file_parser.dart';
 import '../widgets/batch_signal_views.dart';
 import '../widgets/section_card.dart';
@@ -183,18 +181,10 @@ class _BatchSignalPageState extends State<BatchSignalPage> {
     if (_sharing || r == null) return;
     setState(() => _sharing = true);
     try {
-      final csv = const ListToCsvConverter().convert(BatchSignalCsv.rows(r));
-      final docs = await getApplicationDocumentsDirectory();
-      final dir = Directory('${docs.path}/C3Records');
-      if (!await dir.exists()) await dir.create(recursive: true);
-      final ts = DateTime.now()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .replaceAll('.', '-')
-          .substring(0, 19);
-      final file = File('${dir.path}/整批信号分析_$ts.csv');
-      await file.writeAsString('\uFEFF$csv', flush: true);
-      await Share.shareXFiles([XFile(file.path)], subject: '整批信号分析 $ts');
+      await CsvExport.writeAndShare(
+        businessName: CsvExport.businessBatchSignal,
+        table: BatchSignalCsv.rows(r),
+      );
     } catch (e) {
       if (mounted) _toast('导出失败：$e');
     } finally {
