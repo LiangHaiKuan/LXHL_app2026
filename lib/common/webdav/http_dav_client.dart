@@ -100,7 +100,11 @@ class HttpDavClient implements DavClient {
   }) async {
     final request = http.Request('GET', config.davUri(path))
       ..headers.addAll(_authHeaders);
-    final response = await _client.send(request);
+    // 升级包 20~100MB：连接/首包 20 秒，之后读流每 120 秒无数据才算超时
+    // （架构文档 §6.1：连接 15s、读写 ≥120s，别用默认短超时）。
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200) {
       final body = await response.stream.bytesToString();
       throw DavException(
@@ -114,7 +118,8 @@ class HttpDavClient implements DavClient {
     final sink = file.openWrite();
     var received = 0;
     try {
-      await for (final chunk in response.stream) {
+      await for (final chunk
+          in response.stream.timeout(const Duration(seconds: 120))) {
         sink.add(chunk);
         received += chunk.length;
         onProgress?.call(received, total);

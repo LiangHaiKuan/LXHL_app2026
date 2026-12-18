@@ -1,21 +1,30 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/common_config.dart';
 import '../webdav/dav_client.dart';
 import '../webdav/dav_models.dart';
 import '../webdav/dav_paths.dart';
+import 'native_apk_installer.dart';
 import 'update_models.dart';
 
 /// 软件更新能力接口。
 ///
 /// - 自己更新：列 `{app}/update/`，取 `{app}-v主.次.修.zip` 最大版本；
-/// - 内测分支：输入密码解锁后，发现并下载其他系列 App（架构文档 §7）。
+/// - 内测分支：输入密码解锁后，发现并下载其他系列 App（架构文档 §7）；
+/// - 下载→流式解压取出 apk→调系统安装器（架构文档 §6.1）。
 abstract class UpdateService {
   /// 内测版本是否已解锁（解锁状态仅保存在内存，重启 App 需重新输入）。
   bool get betaUnlocked;
 
   /// 检查本 App 是否有新版本。
   Future<UpdateCheckResult> checkSelfUpdate();
+
+  /// 启动时每天最多检查一次自己是否有更新；当天已检查过返回 null。
+  Future<UpdateCheckResult?> autoCheckDaily();
 
   /// 校验内测密码；通过后 [betaUnlocked] 置为 true。
   Future<BetaAccessResult> unlockBeta(String password);
@@ -26,30 +35,40 @@ abstract class UpdateService {
   /// 发现总目录下的其他系列 App（仅在 [betaUnlocked] 为 true 时可调用）。
   Future<List<RemoteApp>> discoverOtherApps();
 
-  /// 下载升级包 zip 到本地缓存，返回本地路径（下一轮实现）。
+  /// 下载升级包 zip 到本地缓存，返回本地路径。
+  ///
+  /// 同版本包已在缓存且大小对得上 → 直接复用，不重复消耗下载流量。
   Future<String> downloadReleaseZip(
     AppRelease release, {
     void Function(int received, int? total)? onProgress,
   });
 
-  /// 流式解压 zip，只取出其中的 `.apk`，返回 apk 本地路径（下一轮实现）。
+  /// 流式解压 zip，只取出其中的 `.apk`，返回 apk 本地路径。
   Future<String> extractApk(String zipPath);
 
-  /// 调系统安装器安装 APK（下一轮实现）。
+  /// 调系统安装器安装 APK（Android 需用户在系统弹窗点「安装」）。
   Future<void> installApk(String apkPath);
 }
 
 /// 基于坚果云 WebDAV 的默认实现。
 class WebDavUpdateService implements UpdateService {
-  WebDavUpdateService({required this.dav, required this.config});
+  WebDavUpdateService({
+    required this.dav,
+    required this.config,
+    ApkInstaller? installer,
+  }) : installer = installer ?? const MethodChannelApkInstaller();
 
   final DavClient dav;
   final CommonConfig config;
+  final ApkInstaller installer;
 
   bool _betaUnlocked = false;
 
   @override
   bool get betaUnlocked => _betaUnlocked;
+
+  /// 最近一次自动检查的日期（SharedPreferences 键）。
+  static const String _lastCheckDayKey = 'common_update_last_check_day';
 
   static final RegExp _zipPattern =
       RegExp(r'^(.+)-v(\d+\.\d+\.\d+)\.(?:zip|apk)$');
@@ -111,6 +130,19 @@ class WebDavUpdateService implements UpdateService {
           ? '发现新版本 v${best.version}'
           : '已是最新版本（云端最高 v${best.version}）',
     );
+  }
+
+  @override
+  Future<UpdateCheckResult?> autoCheckDaily() async {
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    final today = '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    if (prefs.getString(_lastCheckDayKey) == today) return null;
+    // 先记下日期：当天无论成功失败都不再自动发第二次请求（每天最多 1 次）。
+    await prefs.setString(_lastCheckDayKey, today);
+    return checkSelfUpdate();
   }
 
   @override
@@ -217,21 +249,85 @@ class WebDavUpdateService implements UpdateService {
     return apps;
   }
 
+  Future<Directory> _workDir() async {
+    final tmp = await getTemporaryDirectory();
+    final dir = Directory('${tmp.path}/common_update');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
   @override
   Future<String> downloadReleaseZip(
     AppRelease release, {
     void Function(int received, int? total)? onProgress,
-  }) {
-    throw UnimplementedError('待下一轮实现：下载升级包 zip 到缓存目录');
+  }) async {
+    final dir = await _workDir();
+    final safeName =
+        release.fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final target = File('${dir.path}/$safeName');
+
+    // 同版本包已经在缓存里（上次下好没装 / 失败保留），直接复用不重下。
+    if (await target.exists()) {
+      final size = await target.length();
+      if (size > 0 && (release.sizeBytes == null || size == release.sizeBytes)) {
+        onProgress?.call(size, release.sizeBytes ?? size);
+        return target.path;
+      }
+      await target.delete();
+    }
+
+    final part = File('${target.path}.part');
+    if (await part.exists()) {
+      await part.delete();
+    }
+    try {
+      await dav.downloadToFile(release.path, part.path, onProgress: onProgress);
+      final got = await part.length();
+      if (release.sizeBytes != null && got != release.sizeBytes) {
+        throw CommonModuleException(
+          '升级包大小不一致：云端 ${release.sizeBytes} 字节，实际下载 $got 字节',
+        );
+      }
+      if (got <= 0) {
+        throw const CommonModuleException('下载到的升级包是空文件');
+      }
+      if (await target.exists()) {
+        await target.delete();
+      }
+      await part.rename(target.path);
+      return target.path;
+    } catch (_) {
+      // 半截文件不保留，避免下次误当完整包；完整 zip 才保留复用。
+      if (await part.exists()) {
+        try {
+          await part.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   @override
-  Future<String> extractApk(String zipPath) {
-    throw UnimplementedError('待下一轮实现：流式解压 zip 并取出 .apk');
+  Future<String> extractApk(String zipPath) async {
+    // 兼容旧命名：云端直接放 .apk（不是 zip）时无需解压。
+    if (zipPath.toLowerCase().endsWith('.apk')) {
+      final apk = File(zipPath);
+      if (await apk.exists() && await apk.length() > 0) return zipPath;
+      throw const CommonModuleException('升级包 APK 不存在或为空文件');
+    }
+    final dir = await _workDir();
+    final outDir = Directory('${dir.path}/apk');
+    if (await outDir.exists()) {
+      await outDir.delete(recursive: true);
+    }
+    await outDir.create(recursive: true);
+    return installer.extractApkFromZip(zipPath, outDir.path);
   }
 
   @override
   Future<void> installApk(String apkPath) {
-    throw UnimplementedError('待下一轮实现：调系统安装器安装 APK');
+    return installer.installApk(apkPath);
   }
 }

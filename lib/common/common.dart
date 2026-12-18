@@ -11,6 +11,7 @@ export 'anomaly_stats/anomaly_stats_service.dart';
 export 'common_services.dart';
 export 'config/common_config.dart';
 export 'feedback/feedback_service.dart';
+export 'update/native_apk_installer.dart';
 export 'update/update_models.dart';
 export 'update/update_service.dart';
 export 'webdav/dav_client.dart';

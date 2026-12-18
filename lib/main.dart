@@ -98,6 +98,46 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     L.i('APP', 'C3-4G量产工具启动');
     _login();
+    // 软件更新：App 启动时每天最多自动检查 1 次（检查自己是否有新版本）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autoCheckUpdate();
+    });
+  }
+
+  Future<void> _autoCheckUpdate() async {
+    try {
+      final result = await CommonServices.instance.update.autoCheckDaily();
+      if (!mounted || result == null || !result.hasUpdate) return;
+      final latest = result.latest;
+      if (latest == null) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('发现新版本'),
+          content: Text(
+            '当前 v${result.currentVersion}，云端最新 v${latest.version}。\n是否现在去更新？',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('稍后'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('去更新'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || go != true) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => UpdatePage(services: CommonServices.instance),
+        ),
+      );
+    } catch (e) {
+      L.w('UPDATE', '每日自动检查更新失败：$e');
+    }
   }
 
   Future<void> _login() async {

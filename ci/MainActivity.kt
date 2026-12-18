@@ -1,5 +1,6 @@
 package com.lhk.c3_4g_production_tool
 
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -7,23 +8,68 @@ import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.BufferedInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.ZipInputStream
 import kotlin.math.PI
 import kotlin.math.sin
 
 class MainActivity : FlutterActivity() {
     private val channelName = "c3_4g/native_audio"
+    private val updaterChannelName = "common/native_updater"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 通用基础模块 · 软件更新：解压 zip 取 apk + 调系统安装器。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, updaterChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "extractApk" -> {
+                        val zipPath = call.argument<String>("zipPath")
+                        val outDir = call.argument<String>("outDir")
+                        if (zipPath == null || zipPath.isBlank() ||
+                            outDir == null || outDir.isBlank()
+                        ) {
+                            result.error("ARG", "zipPath/outDir 不能为空", null)
+                        } else {
+                            Thread {
+                                try {
+                                    result.success(extractApkFromZip(zipPath, outDir))
+                                } catch (e: Exception) {
+                                    result.error("EXTRACT", e.message ?: "解压升级包失败", null)
+                                }
+                            }.start()
+                        }
+                    }
+                    "installApk" -> {
+                        val apkPath = call.argument<String>("apkPath")
+                        if (apkPath == null || apkPath.isBlank()) {
+                            result.error("ARG", "apkPath 不能为空", null)
+                        } else {
+                            try {
+                                installApkFile(apkPath)
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.error("INSTALL", e.message ?: "调起系统安装器失败", null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -164,6 +210,76 @@ class MainActivity : FlutterActivity() {
             "channels" to channelCount,
             "pcmPath" to outputPath
         )
+    }
+
+    /**
+     * 流式解压 zip，只取第一个 .apk 写到 outDir 下（不把整包读进内存，防 zip slip）。
+     */
+    private fun extractApkFromZip(zipPath: String, outDir: String): String {
+        val destDir = File(outDir)
+        if (!destDir.exists() && !destDir.mkdirs()) {
+            throw IllegalStateException("无法创建解压目录：$outDir")
+        }
+        val canonicalDir = destDir.canonicalFile
+        var extracted: File? = null
+        ZipInputStream(BufferedInputStream(FileInputStream(File(zipPath)))).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                if (entry.isDirectory) continue
+                val name = entry.name.replace('\\', '/')
+                if (!name.lowercase().endsWith(".apk")) continue
+                val baseName = name.substringAfterLast('/')
+                if (baseName.isEmpty() || baseName.contains("..")) continue
+                val target = File(canonicalDir, baseName)
+                if (!target.canonicalPath.startsWith(canonicalDir.canonicalPath + File.separator)) {
+                    throw IllegalStateException("压缩包内路径非法：${entry.name}")
+                }
+                target.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = zis.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+                extracted = target
+                break
+            }
+        }
+        val apk = extracted ?: throw IllegalStateException("压缩包里没有 .apk 文件")
+        if (!apk.exists() || apk.length() <= 0L) {
+            throw IllegalStateException("解压出的 APK 是空文件")
+        }
+        return apk.absolutePath
+    }
+
+    /**
+     * 调系统安装器安装 APK（Android 不允许静默安装，用户需在系统弹窗点「安装」）。
+     * 通过 FileProvider 暴露缓存目录里的 apk，authority = ${applicationId}.fileprovider。
+     */
+    private fun installApkFile(apkPath: String) {
+        val apk = File(apkPath)
+        if (!apk.exists()) {
+            throw IllegalStateException("安装包不存在：$apkPath")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            val settings = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            )
+            settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(settings)
+            throw IllegalStateException("请先允许本应用安装未知应用，授权后再点一次安装")
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
     }
 
     private fun playTone(frequency: Int, durationMs: Int) {

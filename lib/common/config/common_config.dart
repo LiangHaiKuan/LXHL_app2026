@@ -5,8 +5,9 @@ import '../../core/app_info.dart';
 /// 这三个模块每个 App 都会用到，统一收口在 `lib/common/` 下，业务代码不直接
 /// 拼坚果云路径、不直接发 HTTP 请求。
 ///
-/// 凭证不写进仓库：默认从 `--dart-define` 注入，后续可接安全存储覆盖
-/// （见 docs/手机App与坚果云盘通信架构设计.md §10.3）。
+/// 凭证按需求直接写死在代码里（不打算改）：坚果云注册邮箱 + 第三方应用密码。
+/// 仍保留 `--dart-define` 覆盖口子（打包时传 `DAV_USERNAME` / `DAV_PASSWORD` 可覆盖）。
+/// 注意：写死在 APK 里的凭证可以被反编译拿到（内部自用可接受，架构文档 §10.3）。
 class CommonConfig {
   const CommonConfig({
     this.appCode = defaultAppCode,
@@ -32,17 +33,17 @@ class CommonConfig {
   static const String defaultRootDir =
       String.fromEnvironment('DAV_ROOT_DIR', defaultValue: 'LXHL_app_data');
 
-  /// 坚果云注册邮箱（Basic Auth 用户名）。
+  /// 坚果云注册邮箱（Basic Auth 用户名）—— 写死。
   static const String davUsername =
-      String.fromEnvironment('DAV_USERNAME', defaultValue: '');
+      String.fromEnvironment('DAV_USERNAME', defaultValue: '1975005859@qq.com');
 
-  /// 坚果云第三方应用密码（不是登录密码）。
+  /// 坚果云第三方应用密码（不是登录密码）—— 写死。
   static const String davPassword =
-      String.fromEnvironment('DAV_PASSWORD', defaultValue: '');
+      String.fromEnvironment('DAV_PASSWORD', defaultValue: 'axvke363tjbzcgvk');
 
-  /// 内测版本解锁密码（输入后可发现并下载其他系列 App）。
+  /// 内测版本解锁密码（输入后可发现并下载其他系列 App）—— 写死 `lxhl`。
   static const String betaPasswordEnv =
-      String.fromEnvironment('BETA_PASSWORD', defaultValue: '');
+      String.fromEnvironment('BETA_PASSWORD', defaultValue: 'lxhl');
 
   /// 设备代号（手机型号 ASCII 清洗值），未配置时由上层自行生成/补充。
   static const String defaultDeviceId =

@@ -38,6 +38,8 @@ jobs:
           cp ci/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           mkdir -p android/app/src/main/kotlin/com/lhk/c3_4g_production_tool
           cp ci/MainActivity.kt android/app/src/main/kotlin/com/lhk/c3_4g_production_tool/MainActivity.kt
+          mkdir -p android/app/src/main/res/xml
+          cp ci/file_paths.xml android/app/src/main/res/xml/file_paths.xml
           rm -rf test
 
       - name: 提升 compileSdk 至 36（新插件要求）
