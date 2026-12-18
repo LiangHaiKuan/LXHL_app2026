@@ -2,6 +2,11 @@
 
 ## 1.0.0（2026-12）
 
+### 新增：问题反馈 + 异常调查统计表（更多 → 通用基础模块）
+- **问题反馈**（`lib/common/feedback/feedback_page.dart`）：进入页面自动 GET `{app}/feedback.txt` 显示在编辑框；可直接手写修改，点「推送（覆盖云端）」全量 PUT 覆盖；仅手动「刷新 / 推送」按钮，不做自动刷新/轮询；拉取 404 当空文本，失败保留本地内容并提示；推送空内容前二次确认防误清空。
+- **异常调查统计表**（`lib/common/anomaly_stats/anomaly_stats_page.dart`）：进入页面 GET 共享只读 `LXHL_anomaly_stats/config.json`，按配置顺序每个问卷一张卡片：**二维码 → 问卷代号（名称）→ 链接 → 「复制链接」（复制二维码内容）→ 「浏览器打开」**；配置里有多少个问卷就显示多少个；云端刷新失败自动用上次成功的本地缓存兜底（SharedPreferences），无缓存提示「异常统计配置暂不可用」。
+- 新增依赖：`qr_flutter`（生成问卷二维码）、`url_launcher`（调系统浏览器打开飞书链接；`ci/AndroidManifest.xml` 增加 VIEW http/https queries 声明）。
+
 ### 新增：软件更新完整链路（更多 → 通用基础模块 → 软件更新）
 - 坚果云 WebDAV 账号/应用密码、内测密码按需求直接写在 `lib/common/config/common_config.dart`（`--dart-define` 仍可覆盖）。
 - **本 App 更新**：检查云端 `{app}/update/` 最高版本 → 数值比较（1.10.0 > 1.9.0）→ 下载 zip（进度条 + 已下载/总大小/百分比）→ 解压只取 `.apk` → 调系统安装器。

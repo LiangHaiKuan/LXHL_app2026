@@ -23,11 +23,11 @@ lib/common/
 │   └── update_page.dart            # 「软件更新」独立页面（已完整接入）
 ├── feedback/
 │   ├── feedback_service.dart       # FeedbackService 接口 + WebDavFeedbackService
-│   └── feedback_page.dart          # 「问题反馈」独立页面（占位骨架，待接入）
+│   └── feedback_page.dart          # 「问题反馈」独立页面（已完整接入）
 └── anomaly_stats/
     ├── anomaly_stats_models.dart   # AnomalySurvey / AnomalyStatsConfig
-    ├── anomaly_stats_service.dart  # AnomalyStatsService 接口 + 实现
-    └── anomaly_stats_page.dart     # 「异常调查统计表」独立页面（占位骨架，待接入）
+    ├── anomaly_stats_service.dart  # AnomalyStatsService 接口 + 实现（含本地缓存兜底）
+    └── anomaly_stats_page.dart     # 「异常调查统计表」独立页面（已完整接入）
 ```
 
 入口统一在「更多 → 通用基础模块」，三个功能各有独立页面。
@@ -49,12 +49,21 @@ lib/common/
   - `installApk`：Android 8+ 未授权时跳「允许安装未知应用」设置页；用 `${applicationId}.fileprovider`
     共享缓存目录（`ci/AndroidManifest.xml` + `ci/file_paths.xml`，CI 构建时拷贝）。
 
-## 其他两个模块接口（页面待接入）
+## 问题反馈（已完整实现）
 
-- **问题反馈**：`fetchFeedback()` GET `{app}/feedback.txt`（404 当空文本，容忍 BOM）；
-  `pushFeedback(text)` PUT 全量覆盖。只读写本 App 自己的文件；仅手动按钮触发。
-- **异常调查统计表**：`fetchConfig()` GET `LXHL_anomaly_stats/config.json` → `surveys`
-  （代号 → 飞书问卷链接）；只读，忽略 `_` 注释字段，只接受 `http(s)://` 链接；仅手动刷新。
+- 进入页面自动 GET `{app}/feedback.txt`（404 当空文本，容忍 BOM）显示在编辑框。
+- 编辑框直接手写，顶部显示云端路径 / 编辑状态 / 字数 / 同步状态。
+- 「推送（覆盖云端）」PUT 全量覆盖，UTF-8 无 BOM；推送空内容前二次确认。
+- 只保留手动「刷新 / 推送」按钮，不做自动刷新 / 定时轮询（避免撞坚果云频率上限）。
+- 失败提示原因，保留本地编辑内容，可稍后重试；刷新时若有未推送修改先确认放弃。
+
+## 异常调查统计表（已完整实现）
+
+- 进入页面 GET 共享只读 `LXHL_anomaly_stats/config.json`（忽略 `_` 注释字段，只接受 `http(s)://`）。
+- 按 `surveys` 配置顺序，每个问卷一张卡片：**二维码 → 问卷代号 → 链接 → 复制链接 / 浏览器打开**；
+  有多少个就显示多少个。二维码由 `qr_flutter` 本地生成，「复制链接」复制链接（二维码内容），
+  「浏览器打开」用 `url_launcher` 调系统浏览器。
+- 仅手动刷新；云端失败用 SharedPreferences 里上次成功的配置兜底，无缓存提示「异常统计配置暂不可用」。
 
 ## 编译参数
 
