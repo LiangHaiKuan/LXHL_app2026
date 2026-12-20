@@ -1,7 +1,7 @@
 name: bletool
 description: "BLE 调试助手（Flutter 版）— 供硬件工程师日常调试 BLE 设备"
 publish_to: 'none'
-version: 1.9.0+19
+version: 2.0.0+20
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -20,6 +20,9 @@ dependencies:
   share_plus: ^10.1.2
   ble_peripheral: ^2.4.0
   gbk_codec: ^0.4.0
+  # 二维码：扫码导入（相机）+ 生成导出（与 C3/批量OTA 分支同版本）
+  mobile_scanner: ^7.0.1
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

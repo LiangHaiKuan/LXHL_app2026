@@ -5,10 +5,12 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/ble_util.dart';
 import '../core/notepad_client.dart';
 import '../models/models.dart';
+import '../pages/qr_scan_page.dart';
 import '../services/ble_engine.dart';
 import '../widgets/log_floating.dart';
 
@@ -360,6 +362,55 @@ class _FastCmdPageState extends State<FastCmdPage> {
     await _confirmImport(parseFastCmds(raw), '剪贴板导入');
   }
 
+  // ---------- 二维码导入（调相机扫码） ----------
+  Future<void> _importFromQr() async {
+    final raw = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const QrScanPage()),
+    );
+    if (raw == null || raw.trim().isEmpty) return;
+    await _confirmImport(parseFastCmds(raw), '二维码导入');
+  }
+
+  // ---------- 二维码导出（勾选命令 → 生成二维码） ----------
+  void _exportToQr() {
+    final list = _checkedCmds();
+    if (list == null) return;
+    final text = list
+        .asMap()
+        .entries
+        .map((e) => e.value.exportLine(e.key + 1))
+        .join('\n');
+    // 二维码容量有限（Byte 模式约 2900 字节），超限提示分批
+    if (utf8.encode(text).length > 2600) {
+      _toast('命令太多，二维码装不下，请少勾几条分批导出');
+      return;
+    }
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('二维码导出（${list.length} 条）'),
+        content: SingleChildScrollView(
+          child: SizedBox(
+            width: 260,
+            height: 260,
+            child: QrImageView(
+              data: text,
+              version: QrVersions.auto,
+              size: 260,
+              backgroundColor: Colors.white,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ---------- 云端同步 ----------
   Future<void> _cloudRead(String link) async {
     _toast('正在读取云端...');
@@ -608,6 +659,23 @@ class _FastCmdPageState extends State<FastCmdPage> {
               onTap: () {
                 Navigator.pop(ctx);
                 _exportToClipboard();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.qr_code_scanner,
+                  color: Color(0xFFF57C00)),
+              title: const Text('从二维码导入（调相机）'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _importFromQr();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.qr_code, color: Color(0xFFF57C00)),
+              title: const Text('导出为二维码（勾选）'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _exportToQr();
               },
             ),
             const Divider(),

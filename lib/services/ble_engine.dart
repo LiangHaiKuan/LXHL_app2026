@@ -267,12 +267,14 @@ class DeviceSession {
     final c = to ?? targetChar.value;
     if (c == null) return false;
     try {
+      // 发包日志必须在 await write 之前入队：设备秒回时收包日志（notify 回调）
+      // 会抢在 await 之后才记的发包日志前面，导致「先收后发」的假象。
+      BleEngine.instance.addDataLog(
+          mac, c.uuid.str.toLowerCase(), LogDir.sendOk, bytes);
       await c.write(bytes, withoutResponse: withoutResponse);
       sentOkPkts++;
       sentOkBytes += bytes.length;
       statsBump.value++;
-      BleEngine.instance.addDataLog(
-          mac, c.uuid.str.toLowerCase(), LogDir.sendOk, bytes);
       if (recordHistory) {
         final h = List<String>.from(writeHistory.value);
         h.insert(0, HexUtil.toHex(bytes));

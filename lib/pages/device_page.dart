@@ -100,6 +100,55 @@ class _DevicePageState extends State<DevicePage> with TickerProviderStateMixin {
     await session.send(bytes, withoutResponse);
   }
 
+  /// 独立输入弹窗：点发送栏输入框后弹出，避免输入法挡住半个界面。
+  /// 输入完点「确定」回填到发送框并立即发送；点「仅填入」只回填不发送。
+  Future<void> _showSendInputDialog() async {
+    final ctl = TextEditingController(text: _sendCtl.text);
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('输入发送数据'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          maxLines: 4,
+          minLines: 2,
+          style: const TextStyle(fontSize: 16, fontFamily: 'monospace'),
+          decoration: const InputDecoration(
+            hintText: 'aa00bb11cc22（有无空格均可）',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'fill'),
+            child: const Text('仅填入'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFF57C00),
+                foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, 'send'),
+            child: const Text('确定并发送'),
+          ),
+        ],
+      ),
+    );
+    if (action == null || action == 'cancel') {
+      ctl.dispose();
+      return;
+    }
+    final inputText = ctl.text;
+    ctl.dispose();
+    if (!mounted) return;
+    setState(() => _sendCtl.text = inputText);
+    if (action == 'send') _sendOnce();
+  }
+
   void _toggleLoop(bool? v) {
     setState(() => _loopSend = v ?? false);
     _loopTimer?.cancel();
@@ -891,13 +940,14 @@ class _DevicePageState extends State<DevicePage> with TickerProviderStateMixin {
                       Expanded(
                         child: TextField(
                           controller: _sendCtl,
+                          readOnly: true, // v2.0：改独立弹窗输入，避免输入法挡界面
                           enabled: connected,
+                          onTap: connected ? _showSendInputDialog : null,
                           style: const TextStyle(fontSize: 14),
                           maxLines: 1,
                           decoration: const InputDecoration(
                             isDense: true,
-                            // 单行显示，缩短提示避免换行；完整格式说明见下方小字
-                            hintText: 'aa00bb11cc22（支持空格）',
+                            hintText: '点这里输入数据（弹窗输入）',
                             border: InputBorder.none,
                           ),
                         ),
