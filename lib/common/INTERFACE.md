@@ -136,7 +136,7 @@ abstract class CloudTxtService {
 
 ### 4.4 既有三库接口（详见各自 README）
 
-- `UpdateService`：`checkSelfUpdate` / `autoCheckDaily` / `unlockBeta` / `lockBeta` / `discoverOtherApps` / `downloadReleaseZip` / `extractApk` / `installApk`
+- `UpdateService`：`checkSelfUpdate` / `fetchChangelog` / `autoCheckDaily` / `unlockBeta` / `lockBeta` / `discoverOtherApps` / `downloadReleaseZip` / `extractApk` / `installApk`
 - `FeedbackService`：`fetchFeedback` / `pushFeedback`
 - `AnomalyStatsService`：`fetchConfig` / `loadCachedConfig`
 - `DavClient`：`propfind` / `exists` / `getBytes` / `downloadToFile` / `putBytes` / `putText` / `ensureDir`

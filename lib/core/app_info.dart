@@ -11,5 +11,5 @@ const String kAppName = 'C3-4G量产工具';
 // 软件更新拿它和云端 {app}/update/{app}-vX.Y.Z.zip 比较。
 const String kAppVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '1.0.0',
+  defaultValue: '2.1.0',
 );

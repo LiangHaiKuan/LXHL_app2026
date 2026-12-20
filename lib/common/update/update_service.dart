@@ -23,6 +23,12 @@ abstract class UpdateService {
   /// 检查本 App 是否有新版本。
   Future<UpdateCheckResult> checkSelfUpdate();
 
+  /// 拉取本 App 的更新记录 `{app}/update/更新记录.txt`（纯文本原样返回，不解析）。
+  ///
+  /// 404 / 文件为空返回空串；读取容忍 UTF-8 BOM。失败时由调用方决定是否降级为
+  /// 「暂无更新说明」（不阻断更新）。
+  Future<String> fetchChangelog();
+
   /// 启动时每天最多检查一次自己是否有更新；当天已检查过返回 null。
   Future<UpdateCheckResult?> autoCheckDaily();
 
@@ -130,6 +136,20 @@ class WebDavUpdateService implements UpdateService {
           ? '发现新版本 v${best.version}'
           : '已是最新版本（云端最高 v${best.version}）',
     );
+  }
+
+  @override
+  Future<String> fetchChangelog() async {
+    final List<int> bytes;
+    try {
+      bytes = await dav.getBytes(DavPaths.updateChangelog(config.appCode));
+    } on DavException catch (e) {
+      if (e.statusCode == 404) return '';
+      rethrow;
+    }
+    final text = utf8.decode(bytes, allowMalformed: true);
+    // 读取容忍 BOM；内容原样返回（不解析、不剪切换行）。
+    return text.startsWith('\uFEFF') ? text.substring(1) : text;
   }
 
   @override

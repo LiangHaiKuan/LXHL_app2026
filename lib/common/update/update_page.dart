@@ -29,6 +29,7 @@ class _UpdatePageState extends State<UpdatePage> {
   UpdateCheckResult? _selfCheck;
   bool _checking = false;
   String? _checkError;
+  bool _loadingChangelog = false;
 
   final TextEditingController _betaCtrl = TextEditingController();
   bool _unlocking = false;
@@ -105,6 +106,48 @@ class _UpdatePageState extends State<UpdatePage> {
         setState(() => _checking = false);
       }
     }
+  }
+
+  /// 拉取云端 `更新记录.txt` 并原样整段展示（不解析、不修饰）。
+  ///
+  /// 404 / 0 字节 / GET 失败 → 显示「暂无更新说明」，不弹错误、不阻断更新。
+  Future<void> _showChangelog() async {
+    if (_loadingChangelog) return;
+    setState(() => _loadingChangelog = true);
+    String text = '';
+    try {
+      text = await _update.fetchChangelog();
+    } catch (_) {
+      text = '';
+    } finally {
+      if (mounted) setState(() => _loadingChangelog = false);
+    }
+    if (!mounted) return;
+    final raw = text.trim().isEmpty ? '暂无更新说明' : text;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('更新记录'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 360),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                raw,
+                style: const TextStyle(fontSize: 13, height: 1.5),
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _onProgress(String key, int received, int? total) {
@@ -281,7 +324,9 @@ class _UpdatePageState extends State<UpdatePage> {
             style: TextStyle(fontSize: 12, color: Colors.black54, height: 1.5),
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               FilledButton.icon(
                 onPressed: (_checking || _busyKey != null) ? null : _checkNow,
@@ -293,6 +338,17 @@ class _UpdatePageState extends State<UpdatePage> {
                       )
                     : const Icon(Icons.refresh),
                 label: Text(_checking ? '正在检查…' : '检查更新'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _loadingChangelog ? null : _showChangelog,
+                icon: _loadingChangelog
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.article_outlined),
+                label: Text(_loadingChangelog ? '拉取中…' : '查看更新记录'),
               ),
             ],
           ),
@@ -315,6 +371,12 @@ class _UpdatePageState extends State<UpdatePage> {
             ],
             if (hasUpdate && latest != null) ...[
               const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _loadingChangelog ? null : _showChangelog,
+                icon: const Icon(Icons.article_outlined),
+                label: Text(_loadingChangelog ? '拉取中…' : '查看更新内容'),
+              ),
+              const SizedBox(height: 8),
               FilledButton.icon(
                 onPressed: _busyKey != null
                     ? null

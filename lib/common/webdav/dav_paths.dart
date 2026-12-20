@@ -11,6 +11,11 @@ class DavPaths {
   /// 升级包目录：`{app}/update/`。
   static String updateDir(String appCode) => '$appCode/update';
 
+  /// 更新记录（纯文本累计更新说明，与升级包并列在 `update/` 根下）：
+  /// `{app}/update/更新记录.txt`（架构文档 §6.1 ③）。
+  static String updateChangelog(String appCode) =>
+      '$appCode/update/更新记录.txt';
+
   /// 通用配置目录：`{app}/config/`。
   static String configDir(String appCode) => '$appCode/config';
 

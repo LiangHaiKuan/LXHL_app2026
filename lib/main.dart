@@ -122,12 +122,45 @@ class _HomeShellState extends State<HomeShell> {
       if (!mounted || result == null || !result.hasUpdate) return;
       final latest = result.latest;
       if (latest == null) return;
+      // 有新版本：拉一次更新记录（404/空/失败显示「暂无更新说明」，不阻断更新）。
+      var changelog = '';
+      try {
+        changelog = await CommonServices.instance.update.fetchChangelog();
+      } catch (_) {
+        changelog = '';
+      }
+      if (!mounted) return;
+      final notes = changelog.trim().isEmpty ? '暂无更新说明' : changelog;
       final go = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('发现新版本'),
-          content: Text(
-            '当前 v${result.currentVersion}，云端最新 v${latest.version}。\n是否现在去更新？',
+          content: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '当前 v${result.currentVersion}，云端最新 v${latest.version}。\n是否现在去更新？',
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  '更新内容',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      notes,
+                      style: const TextStyle(fontSize: 13, height: 1.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
