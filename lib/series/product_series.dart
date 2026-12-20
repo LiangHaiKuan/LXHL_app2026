@@ -170,7 +170,7 @@ const List<ProductSeries> kProductSeriesList = <ProductSeries>[
   ProductSeries(
     id: 'GENERIC',
     displayName: '通用系列',
-    description: '无 SM 码：扫描附近设备，勾选后按 MAC 升级',
+    description: '无 SM 码：扫描附近设备勾选升级；云端固件可选任意系列',
     workKind: SeriesWorkKind.generic,
   ),
   ProductSeries(

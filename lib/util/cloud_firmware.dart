@@ -95,8 +95,12 @@ class CloudFirmwareLibrary {
         return '$binRoot/R4-7';
       case 'R4_5':
         return '$binRoot/R4-5';
+      case 'GENERIC':
+        // 通用系列没有自己的固件目录：可用于所有系列，需先选目标系列
+        // （云端不再保留 `Batch-OTA/bin/GENERIC/`）。
+        throw StateError('通用系列没有独立的 bin 目录，请先选择固件所属系列');
       default:
-        // T11 / C3 / T15 / GENERIC：系列 id 即目录名
+        // T11 / C3 / T15：系列 id 即目录名
         return '$binRoot/${series.id}';
     }
   }
