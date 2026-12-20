@@ -1,8 +1,16 @@
 /// 应用版本与更新内容（v1.6 起：每发一版 +0.1，并在「更新内容」里写清楚）
-const String appVersion = 'v2.0';
+const String appVersion = 'v2.1';
 
 /// 每一版的更新说明（新版本放前面，「更新内容」弹窗按此顺序展示）
 const List<Map<String, Object>> appChangelog = [
+  {
+    'version': 'v2.1',
+    'date': '2026-12-20',
+    'items': [
+      '移植通用基础模块（9 项）：三点菜单 → 通用基础模块 → 软件更新/问题反馈/云TXT文本/工厂异常统计表/CSV自动上传/通用配置/本机流量/调试',
+      '云端目录：BLE-Debug-Assistant（坚果云 WebDAV）',
+    ],
+  },
   {
     'version': 'v2.0',
     'date': '2026-12-20',

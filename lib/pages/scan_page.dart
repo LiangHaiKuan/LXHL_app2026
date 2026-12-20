@@ -8,6 +8,7 @@ import '../services/ble_engine.dart';
 import '../core/version.dart';
 import '../widgets/log_floating.dart';
 import 'adv_data_page.dart';
+import 'common_tools_page.dart';
 import 'device_page.dart';
 import 'peripheral_page.dart';
 
@@ -90,6 +91,7 @@ class _ScanPageState extends State<ScanPage> {
                 if (v == 'conn') _showConnectSettings();
                 if (v == 'peripheral') _openPeripheralMode();
                 if (v == 'autofeat') _showAutoFeatureSettings();
+                if (v == 'common') _openCommonTools();
                 if (v == 'log') FloatingLog.instance.toggle(context);
                 if (v == 'changelog') _showChangelog();
               },
@@ -99,8 +101,9 @@ class _ScanPageState extends State<ScanPage> {
                 PopupMenuItem(value: 'conn', child: Text('连接设置')),
                 PopupMenuItem(value: 'autofeat', child: Text('自动特征')),
                 PopupMenuItem(value: 'peripheral', child: Text('外围模式')),
+                PopupMenuItem(value: 'common', child: Text('通用基础模块')),
                 PopupMenuItem(value: 'log', child: Text('悬浮日志')),
-                PopupMenuItem(value: 'changelog', child: Text('更新内容 (v2.0)')),
+                PopupMenuItem(value: 'changelog', child: Text('更新内容 (v2.1)')),
               ],
             ),
           ],
@@ -119,6 +122,13 @@ class _ScanPageState extends State<ScanPage> {
         ),
       ),
     );
+  }
+
+  // ---------- 通用基础模块（坚果云 WebDAV 9 个子库） ----------
+  void _openCommonTools() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => const CommonToolsPage(),
+    ));
   }
 
   // ---------- 外围模式（手机当 BLE 从机） ----------

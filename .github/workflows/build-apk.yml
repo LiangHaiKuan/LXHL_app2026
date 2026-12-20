@@ -44,6 +44,11 @@ jobs:
           done
           ls android/app/src/main/res/
 
+      - name: 通用基础模块：FileProvider 路径配置（软件更新安装 apk 用）
+        run: |
+          mkdir -p android/app/src/main/res/xml
+          cp ci/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+
       - name: 提升 compileSdk 至 36（新插件要求）
         run: |
           sed -i 's/flutter.compileSdkVersion/36/g' android/app/build.gradle || true
