@@ -14,7 +14,7 @@
 ### 第 1 步：上传代码（电脑 cmd，5 条命令）
 
 ```bat
-cd /d E:\project\flutter_hello_demo
+cd /d E:\project\LXHL_app2026
 git add -A
 git commit -m "写这次改了什么"
 git push
@@ -31,7 +31,7 @@ push 成功的标志：最后一行出现 `main -> main` 且没有红色 error�
 ### 第 2 步：网页上看编译（点击路径）
 
 ```
-打开 https://github.com/LiangHaiKuan/flutter-hello-demo
+打开 https://github.com/LiangHaiKuan/LXHL_app2026
   → 点顶部标签【Actions】
   → 最上面一条就是刚才触发的编译（黄色圆点=进行中，绿勾=成功，红叉=失败）
   → 点进去可以看每一步的详细日志
@@ -69,7 +69,7 @@ push 成功的标志：最后一行出现 `main -> main` 且没有红色 error�
 
 | 位置 | 入口 | 干什么用 |
 |---|---|---|
-| 仓库首页 | https://github.com/LiangHaiKuan/flutter-hello-demo | 看代码、文件 |
+| 仓库首页 | https://github.com/LiangHaiKuan/LXHL_app2026 | 看代码、文件 |
 | **Actions** | 仓库页顶部标签 | **看编译状态（天天用）** |
 | **Artifacts** | Actions → 点进某次 run → 页面最底部 | **下载 APK（天天用）** |
 | Settings→转私有 | Settings → General → 最底部 Danger Zone → Change visibility | 搞完后把仓库藏起来 |
@@ -127,4 +127,4 @@ E:\tools\platform-tools\adb.exe devices
 
 ---
 
-_配套：E:\project\flutter_hello_demo ｜ 详细原理看《学习手册.md》_
+_配套：E:\project\LXHL_app2026 ｜ 详细原理看《学习手册.md》_
