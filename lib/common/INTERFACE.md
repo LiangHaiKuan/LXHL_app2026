@@ -2,7 +2,7 @@
 
 > 定位：**冻结库**。所有项目共用同一份实现，正常接入/换项目**只改项目侧配置文件**
 > `lib/core/common_binding.dart` 的 `kCommonAppCode`，不需要改 `lib/common/` 内文件。
-> 6 个子库各自接口与说明见各目录 `README.md`。
+> 7 个子库各自接口与说明见各目录 `README.md`。
 
 ## 1. 每项目唯一配置（换项目只改这里）
 
@@ -29,20 +29,22 @@ bindCommonServices();
 |---|---|
 | 软件更新 | `LXHL_app_data/C3-4G/update/C3-4G-vX.Y.Z.zip` |
 | 问题反馈 | `LXHL_app_data/C3-4G/feedback.txt` |
+| 云 TXT 文本（所有 App 共用） | `LXHL_app_data/云TXT文本.TXT` |
 | 工厂异常统计表 | `LXHL_app_data/LXHL_anomaly_stats/config.json`（共享只读，进入需密码 `lxhl`） |
 | CSV 上传 | `LXHL_app_data/C3-4G/CSV/{YYYY-MM}/{文件名}.csv` |
 | 通用配置 | `LXHL_app_data/C3-4G/config/default.json` |
 
-## 2. 六个子库（每个都是独立接口 + README）
+## 2. 七个子库（每个都是独立接口 + README）
 
 | # | 文件夹 | 接口 | 文档 |
 |---|---|---|---|
 | 1 | `update/` | `UpdateService` | [update/README.md](update/README.md) |
 | 2 | `feedback/` | `FeedbackService` | [feedback/README.md](feedback/README.md) |
-| 3 | `anomaly_stats/` | `AnomalyStatsService` | [anomaly_stats/README.md](anomaly_stats/README.md) |
-| 4 | `csv_upload/` | `CsvUploadService` | [csv_upload/README.md](csv_upload/README.md) |
-| 5 | `config_sync/` | `ConfigSyncService` | [config_sync/README.md](config_sync/README.md) |
-| 6 | `webdav/` | `DavClient` | [webdav/README.md](webdav/README.md) |
+| 3 | `cloud_txt/` | `CloudTxtService` | [cloud_txt/README.md](cloud_txt/README.md) |
+| 4 | `anomaly_stats/` | `AnomalyStatsService` | [anomaly_stats/README.md](anomaly_stats/README.md) |
+| 5 | `csv_upload/` | `CsvUploadService` | [csv_upload/README.md](csv_upload/README.md) |
+| 6 | `config_sync/` | `ConfigSyncService` | [config_sync/README.md](config_sync/README.md) |
+| 7 | `webdav/` | `DavClient` | [webdav/README.md](webdav/README.md) |
 
 ## 3. 服务入口 `CommonServices`
 
@@ -55,6 +57,7 @@ class CommonServices {
   final DavClient dav;
   final UpdateService update;
   final FeedbackService feedback;
+  final CloudTxtService cloudTxt;
   final AnomalyStatsService anomalyStats;
   final CsvUploadService csvUpload;
   final ConfigSyncService configSync;
@@ -118,7 +121,20 @@ abstract class ConfigSyncService {
 - 本地文件 `common/config_sync/default.json`；只做原文传输与保存，**不解析 JSON**；
 - 页面 `ConfigSyncPage`（更多 → 通用基础模块 → 通用配置上传/下载）：下载云端配置保存本地、输入密码上传本地配置。
 
-### 4.3 既有三库接口（详见各自 README）
+### 4.3 云 TXT 文本 `CloudTxtService`（所有 App 共用一份）
+
+```dart
+abstract class CloudTxtService {
+  Future<String> fetchText();          // GET LXHL_app_data/云TXT文本.TXT；404 当空文本
+  Future<void> pushText(String text);  // PUT 全量覆盖；UTF-8 无 BOM
+}
+```
+
+- 路径：总目录下 `云TXT文本.TXT`（不在任何 `appN/` 里，所有 App 共用一个文件）；
+- 与问题反馈同款用法：进入页面自动拉取一次 → 编辑 → 「推送（覆盖云端）」；仅手动按钮触发，不自动刷新/轮询；
+- 页面 `CloudTxtPage`（更多 → 通用基础模块 → 云TXT文本）。
+
+### 4.4 既有三库接口（详见各自 README）
 
 - `UpdateService`：`checkSelfUpdate` / `autoCheckDaily` / `unlockBeta` / `lockBeta` / `discoverOtherApps` / `downloadReleaseZip` / `extractApk` / `installApk`
 - `FeedbackService`：`fetchFeedback` / `pushFeedback`

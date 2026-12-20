@@ -40,4 +40,10 @@ class DavPaths {
 
   /// 共享只读配置：异常统计问卷表（代号 -> 飞书问卷链接）。
   static const String anomalyStatsConfig = '$anomalyStatsDir/config.json';
+
+  /// 所有 App 共用的云 TXT 文本（放在总目录下，不在任何 `appN/` 里）。
+  ///
+  /// 文件名按需求为中文（`云TXT文本.TXT`），拼接 URL 时走 `CommonConfig.davUri`
+  /// 的逐段百分号编码；读取/写入与问题反馈同样仅手动按钮触发。
+  static const String cloudTxtFile = '云TXT文本.TXT';
 }

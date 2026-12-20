@@ -1,4 +1,5 @@
 import 'anomaly_stats/anomaly_stats_service.dart';
+import 'cloud_txt/cloud_txt_service.dart';
 import 'common_config.dart';
 import 'config_sync/config_sync_service.dart';
 import 'csv_upload/csv_upload_service.dart';
@@ -10,14 +11,15 @@ import 'webdav/http_dav_client.dart';
 /// 通用基础模块服务容器：把 WebDAV 客户端与各模块的接口装配在一起。
 ///
 /// 页面/业务层只依赖这里的接口（`services.update` / `services.feedback` /
-/// `services.anomalyStats` / `services.csvUpload` / `services.configSync`），
-/// 以后换存储后端或做单元测试时替换实现即可。
+/// `services.cloudTxt` / `services.anomalyStats` / `services.csvUpload` /
+/// `services.configSync`），以后换存储后端或做单元测试时替换实现即可。
 class CommonServices {
   CommonServices({
     required this.config,
     required this.dav,
     required this.update,
     required this.feedback,
+    required this.cloudTxt,
     required this.anomalyStats,
     required this.csvUpload,
     required this.configSync,
@@ -30,6 +32,7 @@ class CommonServices {
       dav: dav,
       update: WebDavUpdateService(dav: dav, config: config),
       feedback: WebDavFeedbackService(dav: dav, config: config),
+      cloudTxt: WebDavCloudTxtService(dav: dav),
       anomalyStats: WebDavAnomalyStatsService(dav: dav, config: config),
       csvUpload: WebDavCsvUploadService(dav: dav, config: config),
       configSync: WebDavConfigSyncService(dav: dav, config: config),
@@ -53,6 +56,7 @@ class CommonServices {
   final DavClient dav;
   final UpdateService update;
   final FeedbackService feedback;
+  final CloudTxtService cloudTxt;
   final AnomalyStatsService anomalyStats;
   final CsvUploadService csvUpload;
   final ConfigSyncService configSync;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../common/anomaly_stats/anomaly_stats_page.dart';
+import '../common/cloud_txt/cloud_txt_page.dart';
 import '../common/common_services.dart';
 import '../common/config_sync/config_sync_page.dart';
 import '../common/csv_upload/csv_upload_page.dart';
@@ -257,6 +258,25 @@ class MorePage extends StatelessWidget {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => FeedbackPage(
+                        services: CommonServices.instance,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              DebugZone(
+                name: '云TXT文本入口',
+                parent: '更多页面',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.article_outlined),
+                  title: const Text('云TXT文本'),
+                  subtitle: const Text('多 App 共用：云端 云TXT文本.TXT 拉取 / 编辑 / 推送'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CloudTxtPage(
                         services: CommonServices.instance,
                       ),
                     ),

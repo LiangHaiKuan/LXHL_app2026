@@ -1,6 +1,7 @@
 # 手机 App ↔ 坚果云盘 通信架构设计文档（通用模板）
 
-> 版本：v4.8（2026-12-18 第十三轮：**CSV 上传扁平化** —— 取消 `CSV/type1~3/` 类型目录，同一 App 的所有手机、所有业务的 CSV 统一按月份放 `/{app}/CSV/{YYYY-MM}/`；文件名 = `{中文业务名}_{yyyyMMdd_HHmmss}.csv`；`#meta` 升 `schema=2`：去掉 `type`/`type_name`，新增 `phone_model`（手机原始型号）、保留 `device`；`default.json` 去掉 `csv_types`；上传前 PROPFIND 同月目录查重，重名加 `_01`）
+> 版本：v4.9（2026-12-20 第十四轮：**新增云 TXT 文本** —— 总目录下共享纯文本 `LXHL_app_data/云TXT文本.TXT`，所有 App **共用一份**，用于在多个 App 之间传 TXT 文本；用法与问题反馈完全相同：进入页面自动拉取 → 编辑 → 手动「刷新」/「推送」全量覆盖 PUT，不做自动刷新/定时轮询）
+> v4.8（2026-12-18 第十三轮：**CSV 上传扁平化** —— 取消 `CSV/type1~3/` 类型目录，同一 App 的所有手机、所有业务的 CSV 统一按月份放 `/{app}/CSV/{YYYY-MM}/`；文件名 = `{中文业务名}_{yyyyMMdd_HHmmss}.csv`；`#meta` 升 `schema=2`：去掉 `type`/`type_name`，新增 `phone_model`（手机原始型号）、保留 `device`；`default.json` 去掉 `csv_types`；上传前 PROPFIND 同月目录查重，重名加 `_01`）
 > v4.7：App 发现改为「进目录看 `update/` 里真有 `{目录名}-v*.zip` 才算 App」—— 不再用 `^app\d+$` 靠目录名猜；没有 `update/` 的目录（如共享只读 `LXHL_anomaly_stats/`）或 `update/` 还空的目录自动跳过，不会出现「列为 App 却无包可下」
 > v4.6：§6.7 反馈文本改为**每个 App 各自一份 `/{app}/feedback.txt`**（app1 的问题写 app1、app2 写 app2，不是全局共用；旧共享目录 `LXHL_feedback/` 已删）；仅手动「刷新」按钮、纯 txt 无限制
 > v4.5：不做自动刷新，只留手动「刷新」按钮；新增 §6.7 反馈文本（每 App 独立）
@@ -11,7 +12,7 @@
 > 适用规模：10 台手机 × 每台多个独立 Flutter App（app1 先行，其余照同样结构加）；产线高峰同时 3~4 台手机
 > 存储与传输：坚果云盘 WebDAV（HTTPS）
 > 客户端：Flutter（Android），多个独立工程、各自包名
-> 核心原则：**目录即数据库；目录名全 ASCII；CSV 按月份扁平归档（`/{app}/CSV/{YYYY-MM}/`，不区分类型、不区分手机）；CSV 文件名 = 中文业务名_时间戳(秒)（如 `测试记录_20261217_143000.csv`）；CSV 文件内容三层：`#meta` 元数据行（schema=2：app/device/phone_model/created…）→ 表头行 → 数据行（§6.5）；CSV 单文件直传，上传前 PROPFIND 同月目录查重、重名加 `_01`；升级包 zip 分发；共享只读配置放总目录（`LXHL_anomaly_stats/config.json`，所有 App 只读）；不做哈希文件，完整性交给 HTTPS；不自建服务器、不做中心化发布系统；共享配置只读且只手动刷新（§6.6）；每个 App 自带反馈 txt `/{app}/feedback.txt`（§6.7，仅手动刷新/推送，先拉后写再全量 PUT）；App 发现按「`update/` 里存在 `{目录名}-v*.zip`」判定，不看目录名（§7）**
+> 核心原则：**目录即数据库；目录名全 ASCII；CSV 按月份扁平归档（`/{app}/CSV/{YYYY-MM}/`，不区分类型、不区分手机）；CSV 文件名 = 中文业务名_时间戳(秒)（如 `测试记录_20261217_143000.csv`）；CSV 文件内容三层：`#meta` 元数据行（schema=2：app/device/phone_model/created…）→ 表头行 → 数据行（§6.5）；CSV 单文件直传，上传前 PROPFIND 同月目录查重、重名加 `_01`；升级包 zip 分发；共享只读配置放总目录（`LXHL_anomaly_stats/config.json`，所有 App 只读）；不做哈希文件，完整性交给 HTTPS；不自建服务器、不做中心化发布系统；共享配置只读且只手动刷新（§6.6）；每个 App 自带反馈 txt `/{app}/feedback.txt`（§6.7，仅手动刷新/推送，先拉后写再全量 PUT）；所有 App 共用的云 TXT 文本 `LXHL_app_data/云TXT文本.TXT`（§6.8，仅手动刷新/推送，用法同反馈）；App 发现按「`update/` 里存在 `{目录名}-v*.zip`」判定，不看目录名（§7）**
 
 ---
 
@@ -78,6 +79,7 @@
 | App                 | 总目录下第 1 层                     | `app1` `app2` `app3`（以后 `app4`…）                                                              |
 | **共享只读（跨 App）** | 总目录下独立目录（无 `update/`，发现时跳过） | `LXHL_anomaly_stats/`（异常统计模块，原「LXHL_异常统计模块」）；App 只读、管理员维护 |
 | **哪份反馈文本**    | 每个 App 根目录下（`appN/` 下）   | `app1/feedback.txt`（app1 的问题反馈）、`app2/feedback.txt`（app2 的）；各 App 各管各的，仅手动刷新/推送（§6.7） |
+| **共用云 TXT 文本** | 总目录根下一个文件（所有 App 共用） | `LXHL_app_data/云TXT文本.TXT`：在自己写的 App 之间传 TXT 文本用的共享纯文本；用法同反馈（先拉后写再全量 PUT），仅手动刷新/推送（§6.8） |
 | 数据类型            | 每个 App 下                         | `update/` `config/` `CSV/` `{device_id}/`                                                         |
 | CSV 月份            | `CSV/` 下唯一一层（无类型子目录）   | `2026-12` `2027-01`（App 自动建）                                                                 |
 | **哪台手机**        | 设备目录 + `#meta` 的 `device`/`phone_model` | `Xiaomi14/`；CSV 第一行 `device=Xiaomi14,phone_model=Xiaomi 14`；**CSV 目录不按手机分**          |
@@ -88,11 +90,11 @@
 
 | 角色              | 做什么                                                                                                                            | 位置                       |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 你（管理员）      | 建目录、放升级包 zip、改通用配置、维护 `default.json`、维护共享只读 `LXHL_anomaly_stats/config.json`、清理旧 CSV、也可直接改各 App 的 `appN/feedback.txt`                             | `update/` `config/` `CSV/` |
-| 手机 App          | 写：只写**自己** `appN/` 下的 CSV、自己设备目录的 `config.json`，以及**本 App 自己的 `appN/feedback.txt`（仅用户点按钮时全量 PUT）**；读：总目录 + 任何 `appN/update/` + 共享只读 `LXHL_anomaly_stats/config.json` | 写限自己，读可跨目录       |
+| 你（管理员）      | 建目录、放升级包 zip、改通用配置、维护 `default.json`、维护共享只读 `LXHL_anomaly_stats/config.json`、清理旧 CSV、也可直接改各 App 的 `appN/feedback.txt` 与共享 `云TXT文本.TXT`                         | `update/` `config/` `CSV/` |
+| 手机 App          | 写：只写**自己** `appN/` 下的 CSV、自己设备目录的 `config.json`，以及**本 App 自己的 `appN/feedback.txt`（仅用户点按钮时全量 PUT）**；所有 App 还可按用户点击改写总目录下共享的 `云TXT文本.TXT`（§6.8，仅手动推送全量 PUT）；读：总目录 + 任何 `appN/update/` + 共享只读 `LXHL_anomaly_stats/config.json` + 共享 `云TXT文本.TXT` | 写限自己，读可跨目录       |
 | 手机 App **不做** | 不删云盘文件、不改公共配置、不写别的 App 目录（含别的 App 的 `feedback.txt`）、不写别的设备目录、不写 `LXHL_anomaly_stats/`、不自动刷新/不定时轮询                                | —                          |
 
-> **跨目录的纪律**：读随便读（都是公开分发物），**写严格白名单到自己的 `app{N}/`**（没有跨 App 可写文件）。坚果云层面没有目录权限隔离，这靠代码约定守住。总目录下唯一的跨 App 共享文件是只读的 `LXHL_anomaly_stats/config.json`（§6.6）——所有 App 可读，**都不写**；问题反馈 `feedback.txt` 是**每个 App 各自一份**，放在自己的 `appN/` 根下（§6.7），不存在跨 App 共用。
+> **跨目录的纪律**：读随便读（都是公开分发物），**写严格白名单到自己的 `app{N}/`**（没有跨 App 可写目录）。坚果云层面没有目录权限隔离，这靠代码约定守住。总目录下的跨 App 共享文件有两个：只读的 `LXHL_anomaly_stats/config.json`（§6.6，**所有 App 只读、都不写**）和所有 App 共用一份的 `云TXT文本.TXT`（§6.8，**仅用户手动点「推送」时全量 PUT**，不做自动写入）；问题反馈 `feedback.txt` 是**每个 App 各自一份**，放在自己的 `appN/` 根下（§6.7），不存在跨 App 共用。
 
 ---
 
@@ -151,6 +153,7 @@
 ```
 /dav/
 └── LXHL_app_data/                             ← 总目录（英文，避开日常文件）
+    ├── 云TXT文本.TXT                           ← 【v4.9】所有 App 共用一份的 TXT 文本（§6.8；仅手动拉取/推送）
     ├── app1/
     │   ├── update/                            ← 升级包（全部手机共享，只读）
     │   │   └── app1-v1.0.0.zip                ← 压缩包，内含 app1-v1.0.0.apk
@@ -180,6 +183,7 @@
 | 共享只读目录 | 总目录下 | 独立英文目录，**不建 `update/`**（没有可下载的包 → 发现时自动跳过）；所有 App 只读、管理员维护 | `LXHL_anomaly_stats/`（原「LXHL_异常统计模块」） |
 | 共享配置     | 共享只读目录下 | 固定名，JSON、UTF-8 无 BOM（§6.6） | `LXHL_anomaly_stats/config.json` |
 | 反馈文本     | 每个 App 根目录下 | 固定名 `feedback.txt`，纯文本 UTF-8、无内容/长度限制（§6.7）；每个 App 自己一份，不跨 App | `app1/feedback.txt` |
+| 云 TXT 文本（共用） | 总目录根下（`LXHL_app_data/` 下） | 固定名 **`云TXT文本.TXT`**，纯文本 UTF-8、无内容/长度限制（§6.8）；所有 App 共用一份；文件名含中文，路径段须 `Uri.encodeComponent`（§5） | `LXHL_app_data/云TXT文本.TXT` |
 | 公共子目录   | 每个 App 下      | 英文；`CSV` 大写按习惯                                                                                                                                                    | `update` `config` `CSV`                     |
 | **升级包**   | `/{app}/update/` | **`{app}-v{主}.{次}.{修}.zip`**，zip 内含同名 `.apk`；版本号数值比较（1.10.0 > 1.9.0）                                                                                    | `app1-v1.0.0.zip`（内含 `app1-v1.0.0.apk`） |
 | 通用配置     | `/{app}/config/` | 固定名                                                                                                                                                                    | `default.json`                              |
@@ -244,6 +248,7 @@
 实测结果：鉴权 207 OK、`MKCOL` 201、`PUT default.json` 201、`PUT` 测试 CSV 201、`PROPFIND` 207、`GET` 200 且字节一致、`DELETE` 204。
 > **2026-12-18（v4.8）**：两个已部署 App 的 `CSV/type1~3/` 已删除，改为 `CSV/2026-12/`（MKCOL 201）；`config/default.json` 已 PUT 204 成 `{"version":1,"config":{}}`（去掉 `csv_types`）；实测新命名 `测试记录_20261218_161000.csv`（schema=2，含 `phone_model`）PUT 201 → PROPFIND 207 可见 → GET 200 字节一致 → DELETE 204。
 > **2026-12-18**：共享只读 `LXHL_anomaly_stats/` 已建（`MKCOL` 201）；`config.json` PUT 201 → GET 200、886 字节回读一致（`surveys`: `C3` / `R4-6` / `T11`）。
+> **2026-12-20（v4.9）**：所有 App 共用的云 TXT 文本 `LXHL_app_data/云TXT文本.TXT` 可放在总目录根下（管理员网页端新建空文件，或等任一手机首次点「推送」自动 PUT 建立；新建/删除只动这个文件，不影响各 `appN/` 目录与 App 发现）。
 > **2026-12-18（v4.6）**：反馈文本改为每 App 一份 —— 旧的全局共享目录 `LXHL_feedback/` 已**删除**（文件 DELETE 204 → 目录 DELETE 204；总目录下只剩 `app1/` 和只读的 `LXHL_anomaly_stats/`）；新建 `app1/feedback.txt`：空文件 PUT 201 → 写测试文本 PUT 204 → GET 200 内容一致 → 重置为空 PUT 204 → GET 200（0 字节）→ `PROPFIND app1/` 207 可见（`app1/feedback.txt` 在 `app1/` 根下，与 `update`/`config`/`CSV`/`Xiaomi14` 并列）。`app2/feedback.txt`、`app3/feedback.txt` 等开发对应 App 时再建（或 App 首启时与设备目录一起建）。
 
 > **中文文件名实测（2026-12-17 18:05）**：`PUT 20261217_180000_Xiaomi14_测试记录.csv`（UTF-8 百分号编码）→ **201**；`PROPFIND` → **207**（`href` 返回 `%e6%b5%8b%e8%af%95%e8%ae%b0%e5%bd%95` 编码形式）；`GET` → **200** 且 33 字节内容一致；`PROPFIND Depth:0` 能取到 `getcontentlength=33`；`DELETE` → **204**（测试文件已删）。结论：**目录全英文 + CSV 文件名带中文后缀，可行**；App 端只需按 URL 编码/解码规则处理。
@@ -303,7 +308,7 @@ appN/
 
 ## 6. 各 App 的核心流程
 
-> 各 App **流程相同**：写只写自己 `app{N}/` 目录（含本 App 自己的 `feedback.txt`）；读的时候可跨目录看 `update/`，以及总目录下共享只读 `LXHL_anomaly_stats/config.json`（§6.6）。
+> 各 App **流程相同**：写只写自己 `app{N}/` 目录（含本 App 自己的 `feedback.txt`）；读的时候可跨目录看 `update/`，以及总目录下共享只读 `LXHL_anomaly_stats/config.json`（§6.6）；另可手动读写所有 App 共用的 `云TXT文本.TXT`（§6.8）。
 
 ### 6.1 升级检查（自己，升级包为 zip 压缩包）
 
@@ -502,6 +507,23 @@ D7F3,25,PASS
 - **`app2`/`app3` 等**：以后开发对应 App 时各建自己的 `appN/feedback.txt`（空文件即可；也可 App 首次启动时检查不存在就 PUT 空文件或 `MKCOL` 不适用——这是文件直接 PUT）
 - **请求数**：每次刷新 1 GET、每次推送 1 PUT；纯手动不自动，可忽略
 
+### 6.8 所有 App 共用的云 TXT 文本：`LXHL_app_data/云TXT文本.TXT`（v4.9）
+
+**用途**：在自己写的多个 App 之间传一些 TXT 文本。**所有 App 共用同一份文件**，放在总目录根下（不在任何 `appN/` 里）。用法与问题反馈（§6.7）完全一致：**先拉取云端 → 在原文上继续写 → 点推送全量覆盖上传**，只是从「每个 App 各自一份 `feedback.txt`」变成「共用一个 `云TXT文本.TXT`」。UI 同问题反馈（一个编辑框 + 刷新按钮 + 推送按钮）。
+
+- **路径**：`/dav/LXHL_app_data/云TXT文本.TXT`（相对总目录：`云TXT文本.TXT`）
+  - 文件名含中文：拼接 URL 时该段 `Uri.encodeComponent`（UTF-8 百分号编码，§5）；文件名按需求定死，不要改名
+  - 总目录下是文件、不是目录：App 发现（§7）只看子目录 + `update/` 里的 zip，此文件不会影响「更多应用」发现
+- **格式**：纯文本 `.txt`，UTF-8（无 BOM；读取容忍 BOM）；**无结构、无长度、无内容限制**，可乱写、可改、可删光；空文件 0 字节合法
+- **读写时机（只有按钮触发，纯手动；不做自动刷新/定时轮询）**：
+  1. **拉取/刷新**：进入页面时 GET 一次，之后只由「刷新」按钮触发 `GET 云TXT文本.TXT` → 显示到文本框（替换本页内容）
+  2. 用户在文本框里随便改（在拉到的原文上继续写、删、清空都可以）
+  3. **推送/保存**：用户点「推送」→ `PUT 云TXT文本.TXT`（**全量覆盖**，`Content-Type: text/plain; charset=utf-8`）→ 2xx 成功即完成；失败保留本地内容并提示重试
+- **不做 / 不管**：不自动刷新、不定时轮询、不做合并/追加/加锁、不校验内容、不限制输入；不讨论多手机/多 App 同时覆盖问题（与反馈同一约定）；只在用户点按钮时发请求
+- **容错**：GET 404（文件还没建/被删）→ 当作空文本处理、不崩溃；用户推送时 PUT 会自动建文件（`LXHL_app_data/` 目录必须存在）；GET 失败/无网 → 保留本地文本；PUT 返回 2xx 即成功
+- **请求数**：每次刷新 1 GET、每次推送 1 PUT；纯手动不自动，可忽略
+- **首次建文件**：管理员网页端在 `LXHL_app_data/` 根下新建空文本 `云TXT文本.TXT` 即可（也可等某台手机第一次点「推送」自动建）
+
 ---
 
 ## 7. 跨 App 读取与自动发现
@@ -563,6 +585,7 @@ D7F3,25,PASS
 | **新全局配置项**                 | 改 `config/default.json`                                                | 不用（前提：解析宽容） | 老 App 忽略未知键                                |
 | **新增/修改共享问卷（跨 App 配置）** | 改 `LXHL_anomaly_stats/config.json` 的 `surveys` 映射                     | 不用                   | 所有 App 只读；**仅手动「刷新」按钮时 GET，不自动刷新**（§6.6） |
 | **修改某 App 的问题反馈**        | 网页端直接改 `{app}/feedback.txt`，或对应 App 手机写后推送                 | 不用                   | 每个 App 自己一份；手动拉取/推送（§6.7）        |
+| **在多个 App 之间传 TXT 文本**   | 任一 App 的「更多 → 云TXT文本」拉取/编辑/推送，或网页端直接改 `云TXT文本.TXT` | 不用                   | 所有 App 共用一份 `LXHL_app_data/云TXT文本.TXT`；手动拉取/推送（§6.8） |
 | **清空某 App 的问题反馈**        | 手机/网页把 `{app}/feedback.txt` 清空保存（0 字节合法）                    | 不用                   | 无限制；不做历史版本                            |
 | **新增数据类（报表/图片等）** | 在 `{app}/` 下加新顶层目录，沿用「月份」分法，如 `report/2026-12/` | 按需 | **别放总目录根下**（否则发现时多 1 次 PROPFIND；无 `update/` 会跳过） |
 | **清理旧 CSV**                   | 管理员在网页端/客户端删月份目录                                         | 不用                   | 释放空间；App 不在云端删数据                     |
@@ -572,7 +595,7 @@ D7F3,25,PASS
 
 **命名空间的留白（照着走就不会冲突）**：
 
-- 总目录下：放各 App 的目录 + 共享只读 `LXHL_anomaly_stats/` + 可放 `README.txt`；**无 `update/` 的目录自动跳过，但不要建带 `update/` 又放 `*-v*.zip` 的杂目录**（会被当成 App）；目录名 = 该 App 的英文代号，各 App 不同；
+- 总目录下：放各 App 的目录 + 共享只读 `LXHL_anomaly_stats/` + 共享文件 `云TXT文本.TXT` + 可放 `README.txt`；**无 `update/` 的目录自动跳过，但不要建带 `update/` 又放 `*-v*.zip` 的杂目录**（会被当成 App）；目录名 = 该 App 的英文代号，各 App 不同；
 - 每个 `appN/` 下：固定 `update` `config` `CSV` `{device_id}` 四类 + 根下文件 `feedback.txt`（§6.7），新类型另起英文顶层目录（不占用这些名字）；
 - `CSV/` 下：只有月份 `YYYY-MM`（无类型子目录）；
 - 设备目录名（型号 ASCII）：`^[A-Za-z0-9][A-Za-z0-9_-]*$`。
@@ -647,7 +670,7 @@ D7F3,25,PASS
 
 - CSV 直传（每条 = 1 次 PROPFIND 查重 + 1 次 PUT）：4 台产线 ≈ 240 次/30 分钟；10 台全开 ≈ 600 次/30 分钟（顶到 600 上限，需错峰/降频）；
 - 发现/升级检查：每天 1 次，全量 = 1（总目录）+ 每个一级子目录各 1 次（含 `LXHL_anomaly_stats/` 这类非 App 目录；3 个 App + 1 个共享目录 = 5 次），可忽略；
-- 共享配置（§6.6）和各 App 反馈文本（§6.7）**都不自动刷新/不定时轮询**：仅用户点「刷新」/「推送」时各 1 次 GET/PUT；
+- 共享配置（§6.6）、各 App 反馈文本（§6.7）与共用云 TXT 文本（§6.8）**都不自动刷新/不定时轮询**：仅用户点「刷新」/「推送」时各 1 次 GET/PUT；
 - 所有定时任务加 0~60 秒随机抖动；重试用指数退避，严禁死循环；
 - 监控 429/503/403：出现即暂停上传并提示（403 先查是否开了微信二次验证）。
 
@@ -677,6 +700,7 @@ D7F3,25,PASS
 - [ ] 通用配置读取、自定义配置读写
 - [ ] 共享问卷表：**手动「刷新」按钮** GET `LXHL_anomaly_stats/config.json`（不自动刷新）→ 取 `surveys[代号]` 飞书链接、本地缓存 + 失败兜底（§6.6）
 - [ ] 各 App 自己的反馈页：刷新（GET `{app}/feedback.txt`）→ 文本框随便写 → 推送（全量 PUT `{app}/feedback.txt`）（§6.7；不自动刷新；只读写本 App 的）
+- [ ] 共用云 TXT 文本页：刷新（GET `LXHL_app_data/云TXT文本.TXT`）→ 文本框随便写 → 推送（全量 PUT 同路径）（§6.8；所有 App 共用一份、不自动刷新；与反馈同一套 UI）
 - [ ] 升级检查（`PROPFIND update/` → 版本比较 → 下载 zip → 校验字节 → 解压取 apk → 安装）
 - [ ] 跨 App 发现（`PROPFIND 总目录` → 逐个 `PROPFIND {目录}/update/` → **有 `{目录名}-v*.zip` 才算 App**，否则跳过）与"更多应用"页（可选）
 
@@ -750,6 +774,9 @@ D7F3,25,PASS
 | 反馈 txt 存成 GBK / 用旧编辑器改坏编码         | GET 回来中文乱码                         | 统一 UTF-8；App 读写都用 UTF-8，读取容忍 BOM |
 | 某 App 的 `feedback.txt` 还没有/被删            | GET 404 当出错崩掉                       | App 容错：404 当空文本；推送 PUT 会自动建文件（`appN/` 目录在即可） |
 | 反馈 txt 清空后 PUT 0 字节                     | 有的 HTTP 库不发 Content-Length 报 411   | 实测空文件 PUT 201/204 成功；用正常发送 Content-Length: 0 的库 |
+| 把共用 `云TXT文本.TXT` 当成每 App 一份或放错目录 | 各 App 内容对不上 / 找不到文件            | 定死在总目录根下 `LXHL_app_data/云TXT文本.TXT`；所有 App 共用一份；用法同问题反馈（§6.8） |
+| 云 TXT 文本文件名中文未编码                    | PUT/GET 404 或 400                        | 该路径段 `Uri.encodeComponent`（UTF-8 百分号编码，§5）；总目录下放文件不会影响 App 发现（只扫子目录） |
+| 云 TXT 文本/反馈做成自动刷新或定时轮询          | 撞 600 次/30 分钟上限                     | 仅手动「刷新」/「推送」按钮触发 GET/PUT（§6.7 / §6.8） |
 
 ---
 
@@ -765,4 +792,4 @@ D7F3,25,PASS
 
 ---
 
-*文档结束（v4.8 通用模板，2026-12-18 第十三轮：CSV 扁平化 —— 取消 `CSV/type1~3/`，统一 `/{app}/CSV/{YYYY-MM}/`；文件名 `{中文业务名}_{yyyyMMdd_HHmmss}.csv`；`#meta` schema=2 去 `type`/`type_name`、加 `phone_model`；上传前 PROPFIND 同月目录查重）。阶段 0 已跑通（含 MKCOL / 中文文件名 / 共享目录与反馈文本 / 扁平 CSV 实测）；下一步：按阶段 1 用 Flutter 接入。*
+*文档结束（v4.9 通用模板，2026-12-20 第十四轮：新增所有 App 共用的 `LXHL_app_data/云TXT文本.TXT`，用法同问题反馈：先拉取 → 编辑 → 手动推送全量覆盖，不做自动刷新/轮询）。阶段 0 已跑通（含 MKCOL / 中文文件名 / 共享目录与反馈文本 / 扁平 CSV 实测）；下一步：按阶段 1 用 Flutter 接入。*
