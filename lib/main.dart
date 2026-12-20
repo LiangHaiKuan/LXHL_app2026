@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'common/common_services.dart';
+import 'common/quota/quota_toast.dart';
 import 'common/update/update_page.dart';
 import 'core/app_info.dart';
 import 'core/common_binding.dart';
@@ -113,6 +114,10 @@ class _HomeShellState extends State<HomeShell> {
     // 软件更新：App 启动时每天最多自动检查 1 次（检查自己是否有新版本）。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _autoCheckUpdate();
+      // 启动浮窗：坚果云盘本月剩余上传/下载流量（显示 2 秒自动消失，不阻塞）。
+      if (mounted) {
+        showCloudQuotaToast(context, CommonServices.instance.cloudQuota);
+      }
     });
   }
 

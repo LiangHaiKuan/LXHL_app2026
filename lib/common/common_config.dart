@@ -20,6 +20,7 @@ class CommonConfig {
     this.password = davPassword,
     this.betaPassword = betaPasswordEnv,
     this.configSyncPassword = configSyncPasswordEnv,
+    this.jianguoWebCookie = jianguoWebCookieEnv,
     this.deviceId = defaultDeviceId,
   });
 
@@ -52,6 +53,14 @@ class CommonConfig {
   static const String configSyncPasswordEnv =
       String.fromEnvironment('CONFIG_SYNC_PASSWORD', defaultValue: 'lhk');
 
+  /// 坚果云网页登录 Cookie（仅用于查询本月剩余流量，可选）。
+  ///
+  /// 网页接口 `d/ajax/userop/getUserInfo` 只认网页登录态、不认 WebDAV 应用密码；
+  /// 目前留空 = 不查询（占位），打包时可通过 `--dart-define=JIANGUO_WEB_COOKIE=...`
+  /// 注入整段 Cookie 启用真实流量查询。
+  static const String jianguoWebCookieEnv =
+      String.fromEnvironment('JIANGUO_WEB_COOKIE', defaultValue: '');
+
   /// 设备代号（手机型号 ASCII 清洗值），未配置时由上层自行生成/补充。
   static const String defaultDeviceId =
       String.fromEnvironment('DEVICE_ID', defaultValue: '');
@@ -65,6 +74,7 @@ class CommonConfig {
   final String password;
   final String betaPassword;
   final String configSyncPassword;
+  final String jianguoWebCookie;
   final String deviceId;
 
   bool get hasDavCredentials => username.isNotEmpty && password.isNotEmpty;
@@ -92,6 +102,7 @@ class CommonConfig {
     String? password,
     String? betaPassword,
     String? configSyncPassword,
+    String? jianguoWebCookie,
     String? deviceId,
   }) {
     return CommonConfig(
@@ -104,6 +115,7 @@ class CommonConfig {
       password: password ?? this.password,
       betaPassword: betaPassword ?? this.betaPassword,
       configSyncPassword: configSyncPassword ?? this.configSyncPassword,
+      jianguoWebCookie: jianguoWebCookie ?? this.jianguoWebCookie,
       deviceId: deviceId ?? this.deviceId,
     );
   }

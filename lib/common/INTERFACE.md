@@ -2,7 +2,7 @@
 
 > 定位：**冻结库**。所有项目共用同一份实现，正常接入/换项目**只改项目侧配置文件**
 > `lib/core/common_binding.dart` 的 `kCommonAppCode`，不需要改 `lib/common/` 内文件。
-> 7 个子库各自接口与说明见各目录 `README.md`。
+> 8 个子库各自接口与说明见各目录 `README.md`。
 
 ## 1. 每项目唯一配置（换项目只改这里）
 
@@ -34,17 +34,18 @@ bindCommonServices();
 | CSV 上传 | `LXHL_app_data/C3-4G/CSV/{YYYY-MM}/{文件名}.csv` |
 | 通用配置 | `LXHL_app_data/C3-4G/config/default.json` |
 
-## 2. 七个子库（每个都是独立接口 + README）
+## 2. 八个子库（每个都是独立接口 + README）
 
 | # | 文件夹 | 接口 | 文档 |
 |---|---|---|---|
 | 1 | `update/` | `UpdateService` | [update/README.md](update/README.md) |
 | 2 | `feedback/` | `FeedbackService` | [feedback/README.md](feedback/README.md) |
 | 3 | `cloud_txt/` | `CloudTxtService` | [cloud_txt/README.md](cloud_txt/README.md) |
-| 4 | `anomaly_stats/` | `AnomalyStatsService` | [anomaly_stats/README.md](anomaly_stats/README.md) |
-| 5 | `csv_upload/` | `CsvUploadService` | [csv_upload/README.md](csv_upload/README.md) |
-| 6 | `config_sync/` | `ConfigSyncService` | [config_sync/README.md](config_sync/README.md) |
-| 7 | `webdav/` | `DavClient` | [webdav/README.md](webdav/README.md) |
+| 4 | `quota/` | `CloudQuotaService`（占位） | [quota/README.md](quota/README.md) |
+| 5 | `anomaly_stats/` | `AnomalyStatsService` | [anomaly_stats/README.md](anomaly_stats/README.md) |
+| 6 | `csv_upload/` | `CsvUploadService` | [csv_upload/README.md](csv_upload/README.md) |
+| 7 | `config_sync/` | `ConfigSyncService` | [config_sync/README.md](config_sync/README.md) |
+| 8 | `webdav/` | `DavClient` | [webdav/README.md](webdav/README.md) |
 
 ## 3. 服务入口 `CommonServices`
 
@@ -58,6 +59,7 @@ class CommonServices {
   final UpdateService update;
   final FeedbackService feedback;
   final CloudTxtService cloudTxt;
+  final CloudQuotaService cloudQuota;
   final AnomalyStatsService anomalyStats;
   final CsvUploadService csvUpload;
   final ConfigSyncService configSync;
@@ -134,7 +136,19 @@ abstract class CloudTxtService {
 - 与问题反馈同款用法：进入页面自动拉取一次 → 编辑 → 「推送（覆盖云端）」；仅手动按钮触发，不自动刷新/轮询；
 - 页面 `CloudTxtPage`（更多 → 通用基础模块 → 云TXT文本）。
 
-### 4.4 既有三库接口（详见各自 README）
+### 4.4 坚果云流量查询 `CloudQuotaService`（占位）
+
+```dart
+abstract class CloudQuotaService {
+  Future<CloudTrafficQuota?> fetchMonthlyTraffic(); // 剩余上传/下载流量（字节）
+}
+```
+
+- 数据源为网页接口 `getUserInfo` 的 `freeUpRate`/`freeDownRate`，**只认网页登录 Cookie**（WebDAV 应用密码返回 401）；
+- `CommonConfig.jianguoWebCookie` 默认为空 → 不发请求、返回 null；启动浮窗 `showCloudQuotaToast` 显示 `--（暂未接入）` 2 秒后消失；
+- 以后打包传 `--dart-define=JIANGUO_WEB_COOKIE="..."` 即可直接启用真实流量查询，代码不用改。
+
+### 4.5 既有三库接口（详见各自 README）
 
 - `UpdateService`：`checkSelfUpdate` / `fetchChangelog` / `autoCheckDaily` / `unlockBeta` / `lockBeta` / `discoverOtherApps` / `downloadReleaseZip` / `extractApk` / `installApk`
 - `FeedbackService`：`fetchFeedback` / `pushFeedback`
@@ -145,7 +159,7 @@ abstract class CloudTxtService {
 
 主要字段：
 `appCode`（云盘目录名）、`appName`、`appVersion`、`davBaseUrl`、`rootDir`、`username`、`password`、
-`betaPassword`（内测解锁默认 `lxhl`）、`configSyncPassword`（配置上传默认 `lhk`）、`deviceId`、`davUri(path)`。
+`betaPassword`（内测解锁默认 `lxhl`）、`configSyncPassword`（配置上传默认 `lhk`）、`jianguoWebCookie`（流量查询用，默认空）、`deviceId`、`davUri(path)`。
 
 ## 6. 换新项目接入步骤
 

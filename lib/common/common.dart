@@ -1,13 +1,14 @@
 /// 通用基础模块统一导出入口。
 ///
-/// 七个独立子库（各自带接口与 README 文档）：
+/// 八个独立子库（各自带接口与 README 文档）：
 /// 1. 软件更新 `update/`
 /// 2. 问题反馈 `feedback/`
 /// 3. 云 TXT 文本（多 App 共用）`cloud_txt/`
-/// 4. 工厂异常统计表 `anomaly_stats/`
-/// 5. CSV 表格自动上传 `csv_upload/`
-/// 6. 通用配置上传/下载 `config_sync/`
-/// 7. 坚果云 WebDAV 接口 `webdav/`
+/// 4. 坚果云流量查询（占位）`quota/`
+/// 5. 工厂异常统计表 `anomaly_stats/`
+/// 6. CSV 表格自动上传 `csv_upload/`
+/// 7. 通用配置上传/下载 `config_sync/`
+/// 8. 坚果云 WebDAV 接口 `webdav/`
 library;
 
 export 'anomaly_stats/anomaly_stats_models.dart';
@@ -20,6 +21,8 @@ export 'csv_upload/csv_format.dart';
 export 'csv_upload/csv_upload_models.dart';
 export 'csv_upload/csv_upload_service.dart';
 export 'feedback/feedback_service.dart';
+export 'quota/cloud_quota_service.dart';
+export 'quota/quota_toast.dart';
 export 'update/native_apk_installer.dart';
 export 'update/update_models.dart';
 export 'update/update_service.dart';
