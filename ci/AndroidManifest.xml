@@ -24,6 +24,12 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false"/>
     <!-- 声明使用 BLE 硬件 -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true"/>
+    <!-- 软件更新：下载 zip 解压出 apk 后调系统安装器 / 导出 APK 到下载目录 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Android 9 及以下导出 APK 到公共 Downloads 目录用；Android 10+ 走 MediaStore 免权限 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28"/>
 
     <application
         android:label="蓝牙批量下发指令"
@@ -47,6 +53,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- 软件更新：用 FileProvider 把缓存目录里的 apk 以 content:// 交给系统安装器
+             （Android 7+ 禁止 file://） -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"/>
+        </provider>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
@@ -64,6 +81,15 @@
         <!-- Android 11+ 需要声明才能找到系统「文字转语音」引擎（语音播报） -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+        <!-- 异常调查统计表：用浏览器打开 https 链接（Android 11+ 需声明 queries） -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="http"/>
         </intent>
     </queries>
 </manifest>

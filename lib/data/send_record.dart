@@ -1,11 +1,9 @@
 /// ═══════════════════════════════════════════════════════════════════
 /// 批量下发指令的数据记录模型 + CSV 表结构（版本化）
 ///
-/// CSV 文件结构（一轮 = 点一次「开始批量下发」= 一张表）：
-///   第 1 行：**元信息行**（3 个格子）
-///      第 1 列 = 表结构版本号（`BLSEND-V1`，解析脚本先读它决定列规则）
-///      第 2 列 = 空
-///      第 3 列 = 本轮配置摘要（如「3 条指令 · 带校验 2 条」）
+/// 一轮 = 点一次「开始批量下发」= 一张表。
+/// CSV 文件统一走通用基础模块 `CsvFormat`（架构文档 §6.5，schema=2）：
+///   第 1 行：`#meta,schema=2,app=...,app_version=...,device=...,phone_model=...,created=...,timezone=...`
 ///   第 2 行：列标题（中文）
 ///   第 3 行起：一台设备一行。
 ///
@@ -152,7 +150,7 @@ class SendRound {
 class SendRecordSchema {
   const SendRecordSchema({required this.id, required this.columns});
 
-  /// 版本标识，写入 CSV 第 1 行，例如 `BLSEND-V1`。
+  /// 版本标识（写入本地 records.json 的 `schema` 字段，例如 `BLSEND-V2`）。
   final String id;
   final List<SendColumnDef> columns;
 
@@ -269,32 +267,19 @@ class SendRecordSchema {
     ],
   );
 
-  /// 第 1 行（元信息行）：`版本号, , 配置摘要`。
-  String headerLine(String title) => '$id,,${_csvCell(title)}';
+  /// 第 1 行（表头）：列标题。
+  List<String> get titleRow => columns.map((c) => c.label).toList();
 
-  /// 第 2 行：列标题。
-  String get titleLine => columns.map((c) => _csvCell(c.label)).join(',');
+  /// 单条记录 → 数据行。
+  List<String> rowOf(SendRecord record) =>
+      columns.map((c) => c.value(record)).toList();
 
-  /// 单条记录 → CSV 行。
-  String rowOf(SendRecord record) =>
-      columns.map((c) => _csvCell(c.value(record))).join(',');
-
-  /// 整表 CSV 文本（带 UTF-8 BOM，方便 Excel 直接双击打开）。
-  String buildCsv(List<SendRecord> records, {String title = ''}) {
-    final sb = StringBuffer('\uFEFF');
-    sb.writeln(headerLine(title));
-    sb.writeln(titleLine);
-    for (final r in records) {
-      sb.writeln(rowOf(r));
-    }
-    return sb.toString();
-  }
-
-  static String _csvCell(String raw) {
-    var v = raw.replaceAll('\r', ' ').replaceAll('\n', ' ');
-    if (v.contains(',') || v.contains('"')) {
-      v = '"${v.replaceAll('"', '""')}"';
-    }
-    return v;
-  }
+  /// 整表转成二维表（第 1 行表头，其余数据行）。
+  ///
+  /// 交给 `CsvFormat.build(table: ..., meta: ...)` 拼 `#meta` 行 + 表头 + 数据；
+  /// 本类不再自己拼 CSV 文本（旧的 `BLSEND-V2,,标题` 写法已废弃）。
+  List<List<dynamic>> tableOf(List<SendRecord> records) => [
+        titleRow,
+        for (final r in records) rowOf(r),
+      ];
 }

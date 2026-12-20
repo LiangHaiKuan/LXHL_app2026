@@ -1,6 +1,8 @@
 # 手机 App ↔ 坚果云盘 通信架构设计文档（通用模板）
 
-> 版本：v4.8（2026-12-18 第十三轮：**CSV 上传扁平化** —— 取消 `CSV/type1~3/` 类型目录，同一 App 的所有手机、所有业务的 CSV 统一按月份放 `/{app}/CSV/{YYYY-MM}/`；文件名 = `{中文业务名}_{yyyyMMdd_HHmmss}.csv`；`#meta` 升 `schema=2`：去掉 `type`/`type_name`，新增 `phone_model`（手机原始型号）、保留 `device`；`default.json` 去掉 `csv_types`；上传前 PROPFIND 同月目录查重，重名加 `_01`）
+> 版本：v4.10（2026-12-20 第十五轮：**update/ 增加更新记录.txt 与 history/ 历史归档** —— `{app}/update/更新记录.txt` 纯文本累计更新说明、App 原样整段展示（404/空/失败显示「暂无更新说明」且不挡更新）；`{app}/update/history/` 由管理员手动归档旧升级包、App 不读不列；版本判定仍只看 `update/` 根下的 `{app}-v*.zip`，版本号必须严格大于本地 `versionName`；发版流程 = 传新包到根 + 改 `更新记录.txt` + 把旧包拖进 `history/`）
+> v4.9（2026-12-20 第十四轮：**新增云 TXT 文本** —— 总目录下共享纯文本 `LXHL_app_data/云TXT文本.TXT`，所有 App **共用一份**，用于在多个 App 之间传 TXT 文本；用法与问题反馈完全相同：进入页面自动拉取 → 编辑 → 手动「刷新」/「推送」全量覆盖 PUT，不做自动刷新/定时轮询）
+> v4.8（2026-12-18 第十三轮：**CSV 上传扁平化** —— 取消 `CSV/type1~3/` 类型目录，同一 App 的所有手机、所有业务的 CSV 统一按月份放 `/{app}/CSV/{YYYY-MM}/`；文件名 = `{中文业务名}_{yyyyMMdd_HHmmss}.csv`；`#meta` 升 `schema=2`：去掉 `type`/`type_name`，新增 `phone_model`（手机原始型号）、保留 `device`；`default.json` 去掉 `csv_types`；上传前 PROPFIND 同月目录查重，重名加 `_01`）
 > v4.7：App 发现改为「进目录看 `update/` 里真有 `{目录名}-v*.zip` 才算 App」—— 不再用 `^app\d+$` 靠目录名猜；没有 `update/` 的目录（如共享只读 `LXHL_anomaly_stats/`）或 `update/` 还空的目录自动跳过，不会出现「列为 App 却无包可下」
 > v4.6：§6.7 反馈文本改为**每个 App 各自一份 `/{app}/feedback.txt`**（app1 的问题写 app1、app2 写 app2，不是全局共用；旧共享目录 `LXHL_feedback/` 已删）；仅手动「刷新」按钮、纯 txt 无限制
 > v4.5：不做自动刷新，只留手动「刷新」按钮；新增 §6.7 反馈文本（每 App 独立）
@@ -11,7 +13,7 @@
 > 适用规模：10 台手机 × 每台多个独立 Flutter App（app1 先行，其余照同样结构加）；产线高峰同时 3~4 台手机
 > 存储与传输：坚果云盘 WebDAV（HTTPS）
 > 客户端：Flutter（Android），多个独立工程、各自包名
-> 核心原则：**目录即数据库；目录名全 ASCII；CSV 按月份扁平归档（`/{app}/CSV/{YYYY-MM}/`，不区分类型、不区分手机）；CSV 文件名 = 中文业务名_时间戳(秒)（如 `测试记录_20261217_143000.csv`）；CSV 文件内容三层：`#meta` 元数据行（schema=2：app/device/phone_model/created…）→ 表头行 → 数据行（§6.5）；CSV 单文件直传，上传前 PROPFIND 同月目录查重、重名加 `_01`；升级包 zip 分发；共享只读配置放总目录（`LXHL_anomaly_stats/config.json`，所有 App 只读）；不做哈希文件，完整性交给 HTTPS；不自建服务器、不做中心化发布系统；共享配置只读且只手动刷新（§6.6）；每个 App 自带反馈 txt `/{app}/feedback.txt`（§6.7，仅手动刷新/推送，先拉后写再全量 PUT）；App 发现按「`update/` 里存在 `{目录名}-v*.zip`」判定，不看目录名（§7）**
+> 核心原则：**目录即数据库；目录名全 ASCII；CSV 按月份扁平归档（`/{app}/CSV/{YYYY-MM}/`，不区分类型、不区分手机）；CSV 文件名 = 中文业务名_时间戳(秒)（如 `测试记录_20261217_143000.csv`）；CSV 文件内容三层：`#meta` 元数据行（schema=2：app/device/phone_model/created…）→ 表头行 → 数据行（§6.5）；CSV 单文件直传，上传前 PROPFIND 同月目录查重、重名加 `_01`；升级包放 `{app}/update/` 根下（`{app}-vX.Y.Z.zip`），同目录 `更新记录.txt` 纯文本累计更新说明、App 整段展示，`history/` 归档旧包、App 不读不列，版本判定 = `update/` 根下最大版本号严格大于本地 `versionName`；共享只读配置放总目录（`LXHL_anomaly_stats/config.json`，所有 App 只读）；不做哈希文件，完整性交给 HTTPS；不自建服务器、不做中心化发布系统；共享配置只读且只手动刷新（§6.6）；每个 App 自带反馈 txt `/{app}/feedback.txt`（§6.7，仅手动刷新/推送，先拉后写再全量 PUT）；所有 App 共用的云 TXT 文本 `LXHL_app_data/云TXT文本.TXT`（§6.8，仅手动刷新/推送，用法同反馈）；App 发现按「`update/` 里存在 `{目录名}-v*.zip`」判定，不看目录名（§7）**
 
 ---
 
@@ -19,7 +21,7 @@
 
 1. [架构总览](#1-架构总览)
 2. [坚果云接入方式与硬约束](#2-坚果云接入方式与硬约束)
-3. [目录结构设计（定稿 v4.8）](#3-目录结构设计定稿-v48)
+3. [目录结构设计（定稿 v4.10）](#3-目录结构设计定稿-v410)
 4. [文件夹创建（及当前云端实际状态）](#4-文件夹创建及当前云端实际状态)
 5. [WebDAV 操作映射与编码规则](#5-webdav-操作映射与编码规则)
 6. [各 App 的核心流程](#6-各-app-的核心流程)
@@ -41,7 +43,8 @@
 > **坚果云盘 `/dav/LXHL_app_data/` 就是云端文件服务器，目录本身就是"发布系统"**。手机上的每个独立 App 各占一个 `appN/` 目录，通过 Flutter + WebDAV（HTTPS）直接读写：
 >
 > - **写（只写自己）**：CSV 上传到 `/{app}/CSV/{YYYY-MM}/`（所有手机、所有业务混放）；自定义配置 PUT 到 `/{app}/{device_id}/config.json`
-> - **读（可跨目录）**：列总目录 `LXHL_app_data/` 得到各一级目录（候选）→ 逐个进 `{目录}/update/` 看有没有 `{目录名}-v*.zip`：**有包才算 App**（没 `update/` 的目录如 `LXHL_anomaly_stats/` 自动跳过）—— 自己升级、下载安装兄弟 App 都走这一条
+> - **读（可跨目录）**：列总目录 `LXHL_app_data/` 得到各一级目录（候选）→ 逐个进 `{目录}/update/` 看有没有 `{目录名}-v*.zip`：**有包才算 App**（只认 `update/` 根下的 `{目录名}-v*.zip`，`更新记录.txt` 与 `history/` 不参与；没 `update/` 的目录如 `LXHL_anomaly_stats/` 自动跳过）—— 自己升级、下载安装兄弟 App 都走这一条
+> - **升级信息**：`{app}/update/` 根下 = 当前最新包 `{app}-vX.Y.Z.zip` + `更新记录.txt`（更新说明，App 原样整段展示）；旧包由管理员手动拖进 `update/history/`，App 不读不列（§6.1）
 > - 中间**没有自建服务器、没有穿透、没有数据库、没有中心化应用商店后端**
 
 ### 1.2 架构图
@@ -78,6 +81,10 @@
 | App                 | 总目录下第 1 层                     | `app1` `app2` `app3`（以后 `app4`…）                                                              |
 | **共享只读（跨 App）** | 总目录下独立目录（无 `update/`，发现时跳过） | `LXHL_anomaly_stats/`（异常统计模块，原「LXHL_异常统计模块」）；App 只读、管理员维护 |
 | **哪份反馈文本**    | 每个 App 根目录下（`appN/` 下）   | `app1/feedback.txt`（app1 的问题反馈）、`app2/feedback.txt`（app2 的）；各 App 各管各的，仅手动刷新/推送（§6.7） |
+| **共用云 TXT 文本** | 总目录根下一个文件（所有 App 共用） | `LXHL_app_data/云TXT文本.TXT`：在自己写的 App 之间传 TXT 文本用的共享纯文本；用法同反馈（先拉后写再全量 PUT），仅手动刷新/推送（§6.8） |
+| **升级包（最新）**     | `{app}/update/` 根下（只放当前最新） | `app1-v1.1.0.zip`；App 只在这里挑最大版本，`history/` 不参与             |
+| **更新说明**           | `{app}/update/更新记录.txt`         | 纯文本累计，管理员手填；App 原样整段展示；404/空显示「暂无更新说明」（§6.1） |
+| **历史升级包**         | `{app}/update/history/` 下           | 管理员手动把旧包拖进来；App 不读不列、不参与版本比较（§6.1）             |
 | 数据类型            | 每个 App 下                         | `update/` `config/` `CSV/` `{device_id}/`                                                         |
 | CSV 月份            | `CSV/` 下唯一一层（无类型子目录）   | `2026-12` `2027-01`（App 自动建）                                                                 |
 | **哪台手机**        | 设备目录 + `#meta` 的 `device`/`phone_model` | `Xiaomi14/`；CSV 第一行 `device=Xiaomi14,phone_model=Xiaomi 14`；**CSV 目录不按手机分**          |
@@ -88,11 +95,11 @@
 
 | 角色              | 做什么                                                                                                                            | 位置                       |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| 你（管理员）      | 建目录、放升级包 zip、改通用配置、维护 `default.json`、维护共享只读 `LXHL_anomaly_stats/config.json`、清理旧 CSV、也可直接改各 App 的 `appN/feedback.txt`                             | `update/` `config/` `CSV/` |
-| 手机 App          | 写：只写**自己** `appN/` 下的 CSV、自己设备目录的 `config.json`，以及**本 App 自己的 `appN/feedback.txt`（仅用户点按钮时全量 PUT）**；读：总目录 + 任何 `appN/update/` + 共享只读 `LXHL_anomaly_stats/config.json` | 写限自己，读可跨目录       |
-| 手机 App **不做** | 不删云盘文件、不改公共配置、不写别的 App 目录（含别的 App 的 `feedback.txt`）、不写别的设备目录、不写 `LXHL_anomaly_stats/`、不自动刷新/不定时轮询                                | —                          |
+| 你（管理员）      | 建目录、放升级包 zip、改通用配置、维护 `default.json`、维护共享只读 `LXHL_anomaly_stats/config.json`、清理旧 CSV、写各 App 的 `update/更新记录.txt`、把旧升级包拖进 `update/history/`、也可直接改各 App 的 `appN/feedback.txt` 与共享 `云TXT文本.TXT`                         | `update/` `config/` `CSV/` |
+| 手机 App          | 写：只写**自己** `appN/` 下的 CSV、自己设备目录的 `config.json`，以及**本 App 自己的 `appN/feedback.txt`（仅用户点按钮时全量 PUT）**；所有 App 还可按用户点击改写总目录下共享的 `云TXT文本.TXT`（§6.8，仅手动推送全量 PUT）；读：总目录 + 任何 `appN/update/` 根下的 zip 与 `更新记录.txt`（不读 `history/`）+ 共享只读 `LXHL_anomaly_stats/config.json` + 共享 `云TXT文本.TXT` | 写限自己，读可跨目录       |
+| 手机 App **不做** | 不删云盘文件、不改公共配置、不写 `update/`、不读不写 `update/history/`、不写别的 App 目录（含别的 App 的 `feedback.txt`）、不写别的设备目录、不写 `LXHL_anomaly_stats/`、不自动刷新/不定时轮询                                | —                          |
 
-> **跨目录的纪律**：读随便读（都是公开分发物），**写严格白名单到自己的 `app{N}/`**（没有跨 App 可写文件）。坚果云层面没有目录权限隔离，这靠代码约定守住。总目录下唯一的跨 App 共享文件是只读的 `LXHL_anomaly_stats/config.json`（§6.6）——所有 App 可读，**都不写**；问题反馈 `feedback.txt` 是**每个 App 各自一份**，放在自己的 `appN/` 根下（§6.7），不存在跨 App 共用。
+> **跨目录的纪律**：读随便读（都是公开分发物），**写严格白名单到自己的 `app{N}/`**（没有跨 App 可写目录）。坚果云层面没有目录权限隔离，这靠代码约定守住。总目录下的跨 App 共享文件有两个：只读的 `LXHL_anomaly_stats/config.json`（§6.6，**所有 App 只读、都不写**）和所有 App 共用一份的 `云TXT文本.TXT`（§6.8，**仅用户手动点「推送」时全量 PUT**，不做自动写入）；问题反馈 `feedback.txt` 是**每个 App 各自一份**，放在自己的 `appN/` 根下（§6.7），不存在跨 App 共用。
 
 ---
 
@@ -144,16 +151,20 @@
 
 ---
 
-## 3. 目录结构设计（定稿 v4.8）
+## 3. 目录结构设计（定稿 v4.10）
 
 ### 3.1 完整目录树
 
 ```
 /dav/
 └── LXHL_app_data/                             ← 总目录（英文，避开日常文件）
+    ├── 云TXT文本.TXT                           ← 【v4.9】所有 App 共用一份的 TXT 文本（§6.8；仅手动拉取/推送）
     ├── app1/
-    │   ├── update/                            ← 升级包（全部手机共享，只读）
-    │   │   └── app1-v1.0.0.zip                ← 压缩包，内含 app1-v1.0.0.apk
+    │   ├── update/                            ← 升级发布（全部手机共享，App 只读）
+    │   │   ├── app1-v1.1.0.zip                ← 当前最新包（必须在 update/ 根下；内含 app1-v1.1.0.apk）
+    │   │   ├── 更新记录.txt                    ← 更新说明（纯文本累计，管理员手填；App 原样整段展示）
+    │   │   └── history/                       ← 历史旧包归档（管理员手动拖入；App 不读不列）
+    │   │       └── app1-v1.0.0.zip
     │   ├── config/
     │   │   └── default.json                   ← 通用配置（v4.8：只有 version/config，无 csv_types）
     │   ├── CSV/
@@ -180,8 +191,11 @@
 | 共享只读目录 | 总目录下 | 独立英文目录，**不建 `update/`**（没有可下载的包 → 发现时自动跳过）；所有 App 只读、管理员维护 | `LXHL_anomaly_stats/`（原「LXHL_异常统计模块」） |
 | 共享配置     | 共享只读目录下 | 固定名，JSON、UTF-8 无 BOM（§6.6） | `LXHL_anomaly_stats/config.json` |
 | 反馈文本     | 每个 App 根目录下 | 固定名 `feedback.txt`，纯文本 UTF-8、无内容/长度限制（§6.7）；每个 App 自己一份，不跨 App | `app1/feedback.txt` |
+| 云 TXT 文本（共用） | 总目录根下（`LXHL_app_data/` 下） | 固定名 **`云TXT文本.TXT`**，纯文本 UTF-8、无内容/长度限制（§6.8）；所有 App 共用一份；文件名含中文，路径段须 `Uri.encodeComponent`（§5） | `LXHL_app_data/云TXT文本.TXT` |
 | 公共子目录   | 每个 App 下      | 英文；`CSV` 大写按习惯                                                                                                                                                    | `update` `config` `CSV`                     |
-| **升级包**   | `/{app}/update/` | **`{app}-v{主}.{次}.{修}.zip`**，zip 内含同名 `.apk`；版本号数值比较（1.10.0 > 1.9.0）                                                                                    | `app1-v1.0.0.zip`（内含 `app1-v1.0.0.apk`） |
+| **升级包**   | `/{app}/update/` 根下 | **`{app}-v{主}.{次}.{修}.zip`**，zip 内含同名 `.apk`；**当前最新包必须留在根下**；版本号数值比较（1.10.0 > 1.9.0）；判定只看根下 zip，忽略 txt 与 `history/` | `app1-v1.1.0.zip`（内含 `app1-v1.1.0.apk`） |
+| **更新记录** | `/{app}/update/` 根下 | 固定名 **`更新记录.txt`**，纯文本 UTF-8、无格式/长度限制（累计写各版本更新说明；App 原样整段展示；§6.1）；中文名路径段须 `Uri.encodeComponent` | `app1/update/更新记录.txt` |
+| **历史升级包目录** | `/{app}/update/` 下 | 固定子目录名 **`history`**（全 ASCII）；管理员手动把旧 `{app}-v*.zip` 拖入/`MOVE` 进来；**App 不读不列、不参与版本比较** | `app1/update/history/app1-v1.0.0.zip` |
 | 通用配置     | `/{app}/config/` | 固定名                                                                                                                                                                    | `default.json`                              |
 | CSV 月份目录 | `/{app}/CSV/` 下 | `YYYY-MM`，**唯一一层，v4.8 起不再有 typeN 类型目录**；App 自动 MKCOL                                                                                                   | `2026-12`                                   |
 | CSV 文件名   | 月份目录下       | **`{中文业务名}_{yyyyMMdd_HHmmss}.csv`**：中文业务名 App 内写死（不再读 default.json）；时间戳到秒、必须与 `#meta` 的 `created` 一致；上传前 PROPFIND 同月目录查重，重名末尾加 `_01`/`_02` | `测试记录_20261218_143000.csv`               |
@@ -207,6 +221,7 @@
 - **目录名全 ASCII**（`appN`、`CSV`、`Xiaomi14`、`2026-12`）；
 - **CSV 文件名 = 中文业务名 + 秒级时间戳**：`{中文业务名}_{yyyyMMdd_HHmmss}.csv`（如 `测试记录_20261218_143000.csv`）。中文业务名在 App 代码里写死（每种导出固定一个中文名），不再从 `default.json` 读、不再有 `typeN` 目录；文件名给人看，时间戳做排序与月份归档；上传前 `PROPFIND {app}/CSV/{YYYY-MM}/` 查重，已存在就在扩展名前加 `_01`/`_02`（如 `测试记录_20261218_143000_01.csv`）；
 - **中文文件名必须 UTF-8 百分号编码**：App 统一 `Uri.encodeComponent` 逐段拼 URL（实测：编码后 PUT 201 / PROPFIND 207 / GET 200 字节一致 / DELETE 204）；中文不编码直接拼 URL 会失败；
+- **`更新记录.txt` 是中文文件名**：App GET 前该路径段也要 `Uri.encodeComponent`（同 CSV、`云TXT文本.TXT`）；PROPFIND `href` 先 `Uri.decodeComponent` 再比对；
 - **PROPFIND 返回的 `href` 是百分号编码的**（如 `..._%e6%b5%8b%e8%af%95%e8%ae%b0%e5%bd%95.csv`），App 展示/比对文件名前先 `Uri.decodeComponent`；
 - **中文业务名清洗**：去掉文件名非法字符 `/ \ : * ? " < > |` 和首尾空格，长度建议 ≤30 字；升级包 zip 仍全 ASCII（`{app}` = 所在目录名；发现/升级按 `{目录名}-v*.zip` 解析版本号，不参与中文）。
 
@@ -230,7 +245,10 @@
 ```
 /dav/LXHL_app_data/
 ├── app1/
-│   ├── update/                              （已上传 app1 的升级包 zip）
+│   ├── update/                              （App 只读）
+│   │   ├── app1-vX.Y.Z.zip                  （当前最新升级包）
+│   │   ├── 更新记录.txt                      （v4.10 新建，空文件 0 字节；管理员手填）
+│   │   └── history/                         （v4.10 新建；旧包归档，当前空）
 │   ├── config/
 │   │   └── default.json                     （v4.8：已去掉 csv_types → {"version":1,"config":{}}）
 │   ├── CSV/
@@ -244,6 +262,8 @@
 实测结果：鉴权 207 OK、`MKCOL` 201、`PUT default.json` 201、`PUT` 测试 CSV 201、`PROPFIND` 207、`GET` 200 且字节一致、`DELETE` 204。
 > **2026-12-18（v4.8）**：两个已部署 App 的 `CSV/type1~3/` 已删除，改为 `CSV/2026-12/`（MKCOL 201）；`config/default.json` 已 PUT 204 成 `{"version":1,"config":{}}`（去掉 `csv_types`）；实测新命名 `测试记录_20261218_161000.csv`（schema=2，含 `phone_model`）PUT 201 → PROPFIND 207 可见 → GET 200 字节一致 → DELETE 204。
 > **2026-12-18**：共享只读 `LXHL_anomaly_stats/` 已建（`MKCOL` 201）；`config.json` PUT 201 → GET 200、886 字节回读一致（`surveys`: `C3` / `R4-6` / `T11`）。
+> **2026-12-20（v4.9）**：所有 App 共用的云 TXT 文本 `LXHL_app_data/云TXT文本.TXT` 可放在总目录根下（管理员网页端新建空文件，或等任一手机首次点「推送」自动 PUT 建立；新建/删除只动这个文件，不影响各 `appN/` 目录与 App 发现）。
+> **2026-12-20（v4.10）**：两个已部署 App 的 `update/` 下已建 `history/`（`MKCOL` 201）与空文件 `更新记录.txt`（PUT 201/204，0 字节）；实测中文名 `更新记录.txt`：GET 200（0 字节）、写入示例文本 PUT 204 → GET 200 内容一致 → 恢复空文件 PUT 204；`PROPFIND update/` 207 同时列出根下 zip、`history`、`更新记录.txt`。现有升级包未移动、未改名。
 > **2026-12-18（v4.6）**：反馈文本改为每 App 一份 —— 旧的全局共享目录 `LXHL_feedback/` 已**删除**（文件 DELETE 204 → 目录 DELETE 204；总目录下只剩 `app1/` 和只读的 `LXHL_anomaly_stats/`）；新建 `app1/feedback.txt`：空文件 PUT 201 → 写测试文本 PUT 204 → GET 200 内容一致 → 重置为空 PUT 204 → GET 200（0 字节）→ `PROPFIND app1/` 207 可见（`app1/feedback.txt` 在 `app1/` 根下，与 `update`/`config`/`CSV`/`Xiaomi14` 并列）。`app2/feedback.txt`、`app3/feedback.txt` 等开发对应 App 时再建（或 App 首启时与设备目录一起建）。
 
 > **中文文件名实测（2026-12-17 18:05）**：`PUT 20261217_180000_Xiaomi14_测试记录.csv`（UTF-8 百分号编码）→ **201**；`PROPFIND` → **207**（`href` 返回 `%e6%b5%8b%e8%af%95%e8%ae%b0%e5%bd%95` 编码形式）；`GET` → **200** 且 33 字节内容一致；`PROPFIND Depth:0` 能取到 `getcontentlength=33`；`DELETE` → **204**（测试文件已删）。结论：**目录全英文 + CSV 文件名带中文后缀，可行**；App 端只需按 URL 编码/解码规则处理。
@@ -261,6 +281,8 @@
 ```
 appN/
 ├── update/
+│   ├── 更新记录.txt      ← 管理员手填（空文件 0 字节即可）；App 只读
+│   └── history/          ← 旧包归档（空目录）；App 不读
 ├── config/
 └── CSV/                ← 月份目录 2026-12 由 App 首次上传自动 MKCOL，不再有 typeN 子目录
 ```
@@ -273,10 +295,13 @@ appN/
 | -------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `default.json` | 各 `appX/config/` | 模板：`{"version":1,"config":{}}`（v4.8 起**不再有 `csv_types`**，CSV 中文业务名由各 App 代码内写死）；真实参数以后填 `config` |
 | 升级包         | `appX/update/`    | `appX-v主.次.修.zip`，zip 内放同名 `.apk`（如 `app1-v1.0.0.zip` 内含 `app1-v1.0.0.apk`）                                                                                                                                                     |
+| `更新记录.txt` | 各 `appX/update/` | 纯文本 UTF-8，累计写各版本更新说明（§6.1）；可为 0 字节空文件；App 读到 404/空/失败显示「暂无更新说明」且不挡更新 |
+| 历史包         | 各 `appX/update/history/` | 旧版 `appX-v*.zip` 归档（管理员手动拖入）；**App 不读**；可先建空目录 |
 
 ### 4.4 重要提醒
 
-- **总目录一级目录按「有没有 `update/` + `{目录名}-v*.zip`」判定是否为 App**：没有 `update/`（如共享只读目录、说明文件夹）或 `update/` 为空的目录自动跳过；但**别在总目录建带 `update/` 又放 `{目录名}-v*.zip` 的杂目录**（会被列为 App）；目录名用该 App 的英文代号，各 App 不相同；
+- **总目录一级目录按「`update/` 根下有没有 `{目录名}-v*.zip`」判定是否为 App**：没有 `update/`（如共享只读目录、说明文件夹）或 `update/` 根下没有合法包的目录自动跳过；但**别在总目录建带 `update/` 又放 `{目录名}-v*.zip` 的杂目录**（会被列为 App）；目录名用该 App 的英文代号，各 App 不相同；
+- **`update/` 根下必须至少保留当前最新一个 `{目录名}-v*.zip`**（不能把最新包也拖进 `history/`，否则该目录不算 App、手机检查不到更新）；`history/` 与 `更新记录.txt` 都不参与 App 判定与版本比较
 - **不要重命名同步文件夹**（改 `CSV`、改 `app1`）= 删除+重建，重新消耗上传流量；一次定名；
 - 月份目录、设备目录都自动建，不用管。
 
@@ -287,7 +312,9 @@ appN/
 | 你要做的事               | WebDAV 方法                                  | 成功响应                                        | 说明                                             |
 | ------------------------ | -------------------------------------------- | ----------------------------------------------- | ------------------------------------------------ |
 | 发现所有 App（读总目录） | `PROPFIND /dav/LXHL_app_data/`（`Depth: 1`）→ 逐个 `PROPFIND {目录}/update/`（`Depth: 1`） | `207`（`update/` 不存在 = 404 → 跳过） | 一级子目录先当候选；**只有 `update/` 里有 ≥1 个 `{目录名}-v*.zip` 才算 App**，否则跳过 |
-| 列某 App 的升级包        | `PROPFIND {app}/update/`（`Depth: 1`）       | `207`                                           | 过滤 `{app}-v*.zip`，解析版本号                  |
+| 列某 App 的升级包        | `PROPFIND {app}/update/`（`Depth: 1`）       | `207`                                           | **只看根下** `{app}-v*.zip`，解析版本号；忽略 `history/` 子目录与 `更新记录.txt` |
+| 读更新说明               | `GET {app}/update/更新记录.txt`              | `200`                                           | 纯文本整段展示；404/空 → 暂无更新说明（不挡更新）；中文名该段 `Uri.encodeComponent` |
+| 归档旧升级包（管理员）   | `MOVE {app}/update/{旧包}.zip` → `{app}/update/history/` | `201`                                | 仅管理员网页端拖拽/MOVE；App 不读不写 `history/` |
 | 列配置/查是否变化        | `PROPFIND {app}/config/`（`Depth: 0/1`）     | `207`                                           | 看 `getlastmodified` / `getcontentlength` 变没变 |
 | 下载                     | `GET`                                        | `200`                                           | 流式写临时文件，校验落盘字节 == `Content-Length` |
 | 上传/覆盖                | `PUT`                                        | `201/204`                                       | 一个 CSV 一次 PUT；升级包一次 PUT                |
@@ -296,47 +323,80 @@ appN/
 
 **编码与鉴权硬规则：**
 
-- 目录全 ASCII；**CSV 文件名含中文后缀，必须对每个路径段做 `Uri.encodeComponent`（UTF-8 百分号编码）**——全 ASCII 段编码后不变，幂等；解析 `PROPFIND` 的 `href` 时先 `Uri.decodeComponent` 再显示/比对。
+- 目录全 ASCII；**CSV 文件名、`更新记录.txt` 含中文，必须对每个路径段做 `Uri.encodeComponent`（UTF-8 百分号编码）**——全 ASCII 段编码后不变，幂等；解析 `PROPFIND` 的 `href` 时先 `Uri.decodeComponent` 再显示/比对。
 - 每个请求头：`Authorization: Basic base64("邮箱:应用密码")`；HTTPS，不关闭证书校验。
 
 ---
 
 ## 6. 各 App 的核心流程
 
-> 各 App **流程相同**：写只写自己 `app{N}/` 目录（含本 App 自己的 `feedback.txt`）；读的时候可跨目录看 `update/`，以及总目录下共享只读 `LXHL_anomaly_stats/config.json`（§6.6）。
+> 各 App **流程相同**：写只写自己 `app{N}/` 目录（含本 App 自己的 `feedback.txt`）；读的时候可跨目录看 `update/`，以及总目录下共享只读 `LXHL_anomaly_stats/config.json`（§6.6）；另可手动读写所有 App 共用的 `云TXT文本.TXT`（§6.8）。
 
-### 6.1 升级检查（自己，升级包为 zip 压缩包）
+### 6.1 升级检查（自己，升级包为 zip 压缩包；v4.10 含更新记录 + 历史归档）
 
 **触发**：App 启动时每天最多 1 次 + 设置页手动「检查更新」。
 
+**① 怎么判定"有新版本"（比的是版本号，不是包体积）**
+
+- 只看 `{app}/update/` **根下**的 `{app}-v{主}.{次}.{修}.zip`（`PROPFIND Depth:1` 结果里只认这类文件名；`更新记录.txt` 和 `history/` 子目录一律忽略）；
+- 从 zip 文件名解析版本号 → 按语义化版本取**最大值**（数值比较：`1.10.0 > 1.9.0`；统一三位 `主.次.修`）；
+- 与**本机已装 App 的 `versionName`** 比较：**云盘最大版本号 > 本地版本 → 才提示更新；等于或小于 → 显示「已是最新」**；
+- 所以"包比它大就能更新"不准确：**比的是版本号，不是 APK/zip 体积**。同版本重新打包传上去、体积变大也不会提示更新；
+- 发版时 `versionName` 和 `versionCode` 都要递增（`pubspec.yaml` 的 `version: X.Y.Z+n` 同时生成两者；Android 覆盖安装不接受 `versionCode` 降级）；
+- zip 文件名里的版本号必须等于包内 APK 的 `versionName`（否则手机判定「不大于本地版本」不升级 / 装完版本对不上）。
+
+**② 流程**
+
 ```
-1. 读本地版本 (versionName / versionCode)
-2. PROPFIND {app}/update/ (Depth:1) → 取所有 {app}-v*.zip
-   （兼容旧命名 .apk：同样匹配，二选一取最大版本）
-3. 按语义化版本挑最大版本（数值比较：1.10.0 > 1.9.0）
-4. 不大于本地版本 → 结束
+1. 读本地版本 versionName（如 1.0.0）
+2. PROPFIND {app}/update/ (Depth:1)
+   → 只收根下的 {app}-v*.zip；忽略 更新记录.txt、history/ 子目录、前缀不匹配的 zip
+   → 兼容旧命名 .apk：同样匹配，二选一取最大版本
+3. 按语义化版本取最大（1.10.0 > 1.9.0）
+4. 最大版本 <= 本地版本 → 结束（已是最新，不 GET 其它文件）
 5. 本地已下过同版本且包仍在 → 直接提示安装，不重下（省下载流量）
-6. GET zip 到临时文件（超时放宽：连接 15s、读/写 ≥120s，50MB 包别用默认短超时）→ 校验落盘字节 == Content-Length
-7. **流式解压** zip 到缓存目录并只取其中的唯一 .apk（别把整个 zip 读进内存，50MB 包容易 OOM）；解出路径必须在缓存目录内（防 zip slip）
-8. 调系统安装器（需要 REQUEST_INSTALL_PACKAGES + FileProvider，authority 用 `${applicationId}.fileprovider` 避免多 App 冲突；用户手动点"安装"）
-9. 成功后清理临时 zip/apk；失败保留 zip 不重复下载
+6. 有新版本 → 拉一次更新说明：GET {app}/update/更新记录.txt（1 次请求；按版本缓存）
+   - 200 且非空 → 原样整段展示在「发现新版本」弹窗的更新说明区
+   - 404 / 0 字节 / GET 失败 / 无网 → 显示「暂无更新说明」，不阻断更新
+7. 用户点「立即更新」→ GET zip 到临时文件（超时放宽：连接 15s、读/写 ≥120s）→ 校验落盘字节 == Content-Length
+8. **流式解压** zip 到缓存目录并只取其中的唯一 .apk（别整包读内存，防 OOM）；解出路径必须在缓存目录内（防 zip slip）
+9. 调系统安装器（REQUEST_INSTALL_PACKAGES + FileProvider，authority 用 ${applicationId}.fileprovider；用户手动点「安装」）
+10. 成功后清理临时 zip/apk；失败保留 zip 不重复下载
 ```
 
-**为什么用 zip**：升级包统一用压缩包分发（后续包内可带说明/多文件），手机端自己解压。
+**③ 更新记录.txt（v4.10，纯文本累计，整段展示）**
 
-**zip 包内约定**：
+| 项 | 规则 |
+| --- | --- |
+| 路径 | `/dav/LXHL_app_data/{app}/update/更新记录.txt`（与 zip 并列放在 `update/` 根下；文件名固定） |
+| 编码/名称 | 纯文本 UTF-8（无 BOM，读取容忍 BOM）；文件名含中文，App GET 时该路径段 `Uri.encodeComponent`（§5） |
+| 内容 | **无格式、无长度限制**；管理员把各版本更新说明累计写在同一个文件里（建议新版本写最前面，可用单独一行 `vX.Y.Z` 开头分段）；App **不做解析，整段原样展示** |
+| 空/缺失 | 空文件 0 字节合法；404 / 空 / GET 失败 → 弹窗显示「暂无更新说明」，**不阻断下载安装** |
+| 读写时机 | App 只读（管理员网页端直接编辑保存）；只在检查到有新版本时 GET 一次，同版本用本地缓存不重复拉；无更新时 0 请求 |
+| 示例 | 第一行 `v1.1.0` → 换行 `- 新增 XXX` → 换行 `- 修复 YYY` → 换行 `v1.0.0` → 换行 `- 首次发布` |
 
-| 项   | 规则                                                                                      |
-| ---- | ----------------------------------------------------------------------------------------- |
-| 位置 | `{app}/update/{app}-v{主}.{次}.{修}.zip`                                                  |
+**④ history/ 历史升级包归档（v4.10，纯手动，App 不读）**
+
+- **路径**：`/{app}/update/history/`（全 ASCII 子目录）；管理员把旧版 `{app}-v*.zip` 拖进/`MOVE` 进来即可（网页端拖拽即可）。
+- **App 端行为**：不列、不读、不下载、不参与版本比较。`PROPFIND update/ Depth:1` 会看到 `history/` 这个集合，但过滤规则只认 `update/` 根下的 `{app}-v*.zip`，自动跳过；`history/` 里的 zip 永远不会被当成可安装包。
+- **硬规则**：**当前最新包必须留在 `update/` 根下**。如果根下没有任何 `{app}-v*.zip`（比如把最新包也拖进了 `history/`）→ 该目录不再判定为 App、手机检查更新也看不到（放回根下才恢复）。
+- **归档 ≠ 回滚**：App 不会去 `history/` 找旧版；版本号 ≤ 本地的包本来就不会触发更新（Android 也不允许降级安装）。真要回退，只能把回退内容以**更高的版本号**重新发包。
+- **清理**：旧包仍占坚果云存储空间，确认不需要后在网页端删掉；App 不感知。
+
+**⑤ zip 包内约定 + 覆盖安装前提**
+
+| 项 | 规则 |
+| --- | --- |
+| 位置 | `{app}/update/{app}-v{主}.{次}.{修}.zip`（根下；旧包移入 `history/`） |
 | 内容 | zip 里放**一个** `.apk`，名字不限（建议 `{app}-v{主}.{次}.{修}.apk`）；CI 的 Artifacts zip 可直接改名上传；App 只认第一个 `.apk` |
-| 取用 | App 解压后只取第一个/唯一的 `.apk` 文件，**流式**解到应用缓存目录再安装                    |
-| 体积 | 约等于 APK 原大小（Android APK 本身已是 zip 压缩格式，二次打包几乎不缩小）                |
+| 取用 | App 解压后只取第一个/唯一的 `.apk` 文件，**流式**解到应用缓存目录再安装 |
+| 体积 | 约等于 APK 原大小（Android APK 本身已是 zip 压缩格式，二次打包几乎不缩小） |
 
-> ⚠️ **覆盖安装的两个前提**：① 同一 `applicationId`；② **同一签名**（每次构建都用同一份 jks —— 沿用仓库 `ci/*.jks` 的固定签名做法）。签名一变，手机上只能先卸载再装（本地队列/缓存清空，device_id 因取型号不变）。③ zip 文件名里的版本号必须等于 APK 的 `versionName`，否则手机判定「不大于本地版本」不会升级。
-> ⚠️ **发版操作**：改版本号 → 云端构建 → 下载 Artifacts zip → 改名为 `appN-vX.Y.Z.zip` → 上传到 `{app}/update/`（网页端即可）→ 手机下次「检查更新」自动发现。留旧包可，App 取最大版本。
+> ⚠️ **覆盖安装的两个前提**：① 同一 `applicationId`；② **同一签名**（每次构建都用同一份 jks —— 沿用仓库 `ci/*.jks` 的固定签名做法）。签名一变，手机上只能先卸载再装（本地队列/缓存清空，device_id 因取型号不变）。③ zip 文件名里的版本号必须等于 APK 的 `versionName`，且新版本号必须大于本机已装版本，否则不会升级。
 
-> 升级包的 zip 到手机后是**自行解压**，不需要管理员在云端解压；旧包（同 App 更早版本）可保留，取版本号最大者，也可删掉省空间。
+> ⚠️ **发版操作（v4.10，全程网页端即可）**：① 改版本号（`pubspec.yaml` 的 `version: X.Y.Z+n`，`versionName` / `versionCode` 都递增）→ ② 云端构建 → ③ 下载 Artifacts zip → 改名为 `{app}-vX.Y.Z.zip` → ④ 上传到 `{app}/update/` **根下**（不是 `history/`）→ ⑤ 编辑 `{app}/update/更新记录.txt`：最上面追加本次更新说明（纯文本累计，可另起一行 `vX.Y.Z` 开头）→ ⑥ 把上一版旧包拖进 `{app}/update/history/`（新包必须留在根下）→ ⑦ `PROPFIND {app}/update/` 确认根下有新 zip 且是最大版本 → 手机下次「检查更新」即可看到更新说明并升级。
+
+> 升级包的 zip 到手机后是**自行解压**，不需要管理员在云端解压；`update/` 根下也可留多个 zip（App 取版本号最大者），但建议只留最新、旧包统一拖进 `history/`，根下越干净越不容易看错；`history/` 不参与任何逻辑。
 
 ### 6.2 配置：通用 + 自定义（自定义跟设备目录走）
 
@@ -502,6 +562,23 @@ D7F3,25,PASS
 - **`app2`/`app3` 等**：以后开发对应 App 时各建自己的 `appN/feedback.txt`（空文件即可；也可 App 首次启动时检查不存在就 PUT 空文件或 `MKCOL` 不适用——这是文件直接 PUT）
 - **请求数**：每次刷新 1 GET、每次推送 1 PUT；纯手动不自动，可忽略
 
+### 6.8 所有 App 共用的云 TXT 文本：`LXHL_app_data/云TXT文本.TXT`（v4.9）
+
+**用途**：在自己写的多个 App 之间传一些 TXT 文本。**所有 App 共用同一份文件**，放在总目录根下（不在任何 `appN/` 里）。用法与问题反馈（§6.7）完全一致：**先拉取云端 → 在原文上继续写 → 点推送全量覆盖上传**，只是从「每个 App 各自一份 `feedback.txt`」变成「共用一个 `云TXT文本.TXT`」。UI 同问题反馈（一个编辑框 + 刷新按钮 + 推送按钮）。
+
+- **路径**：`/dav/LXHL_app_data/云TXT文本.TXT`（相对总目录：`云TXT文本.TXT`）
+  - 文件名含中文：拼接 URL 时该段 `Uri.encodeComponent`（UTF-8 百分号编码，§5）；文件名按需求定死，不要改名
+  - 总目录下是文件、不是目录：App 发现（§7）只看子目录 + `update/` 里的 zip，此文件不会影响「更多应用」发现
+- **格式**：纯文本 `.txt`，UTF-8（无 BOM；读取容忍 BOM）；**无结构、无长度、无内容限制**，可乱写、可改、可删光；空文件 0 字节合法
+- **读写时机（只有按钮触发，纯手动；不做自动刷新/定时轮询）**：
+  1. **拉取/刷新**：进入页面时 GET 一次，之后只由「刷新」按钮触发 `GET 云TXT文本.TXT` → 显示到文本框（替换本页内容）
+  2. 用户在文本框里随便改（在拉到的原文上继续写、删、清空都可以）
+  3. **推送/保存**：用户点「推送」→ `PUT 云TXT文本.TXT`（**全量覆盖**，`Content-Type: text/plain; charset=utf-8`）→ 2xx 成功即完成；失败保留本地内容并提示重试
+- **不做 / 不管**：不自动刷新、不定时轮询、不做合并/追加/加锁、不校验内容、不限制输入；不讨论多手机/多 App 同时覆盖问题（与反馈同一约定）；只在用户点按钮时发请求
+- **容错**：GET 404（文件还没建/被删）→ 当作空文本处理、不崩溃；用户推送时 PUT 会自动建文件（`LXHL_app_data/` 目录必须存在）；GET 失败/无网 → 保留本地文本；PUT 返回 2xx 即成功
+- **请求数**：每次刷新 1 GET、每次推送 1 PUT；纯手动不自动，可忽略
+- **首次建文件**：管理员网页端在 `LXHL_app_data/` 根下新建空文本 `云TXT文本.TXT` 即可（也可等某台手机第一次点「推送」自动建）
+
 ---
 
 ## 7. 跨 App 读取与自动发现
@@ -511,7 +588,7 @@ D7F3,25,PASS
 ### 7.1 规则
 
 1. **读跨目录，写不跨目录**：任何 App 可 `PROPFIND` 总目录拿到各一级目录（候选）→ 逐个看 `{目录}/update/`，**有 `{目录名}-v*.zip` 的才是可下载的 App**；也可读总目录下共享只读 `LXHL_anomaly_stats/config.json`（§6.6）；任何 App 的写操作只允许落在**自己**的 `{app}/` 下（含自己的 `feedback.txt`，§6.7）；`LXHL_anomaly_stats/` 所有 App 只读不写。
-2. **判定一个目录是不是 App，只看 `update/` 里有没有合法升级包（不看目录名）**：`PROPFIND {目录}/update/` 返回 404（没有 `update/`）、或 `update/` 里没有匹配 `{目录名}-v{主}.{次}.{修}.zip` 的文件 → **跳过、不展示**。所以 `LXHL_anomaly_stats/`、说明文件夹、还没发过包的 `{app}/` 都不会出现在「更多应用」里，也就不会点进去没东西可下。
+2. **判定一个目录是不是 App，只看 `update/` 里有没有合法升级包（不看目录名）**：`PROPFIND {目录}/update/` 返回 404（没有 `update/`）、或 `update/` 根下没有匹配 `{目录名}-v{主}.{次}.{修}.zip` 的文件（`更新记录.txt`、`history/` 不算）→ **跳过、不展示**。所以 `LXHL_anomaly_stats/`、说明文件夹、还没发过包的 `{app}/` 都不会出现在「更多应用」里，也就不会点进去没东西可下。
 3. **无需任何清单文件**：App 自己去列目录取最新版本；以后加第 4 个 App 只要目录+包在，立刻能被发现，**已有 App 不用改代码、不用发版**。
 
 ### 7.2 发现流程（"更多应用 / 检查其它 App" 页面用）
@@ -519,16 +596,15 @@ D7F3,25,PASS
 ```
 1. PROPFIND /dav/LXHL_app_data/  Depth:1 → 得一级子目录列表(全部先当候选;去掉本 App 自己目录)
 2. 对每个候选目录 D: PROPFIND D/update/  Depth:1
-   - 404(没有 update/) 或 207 里没有合法包 → 跳过(D 不是 App,或还没发过包;不报错、不展示)
-   - 207 且含 ≥1 个 {D}-v{主}.{次}.{修}.zip → D 才算 App,取最大版本 → 得 版本/大小
+   - 404(没有 update/) 或 207 根下没有合法包 → 跳过(D 不是 App,或还没发过包;不报错、不展示)
+   - 只看 {D}/update/ 根下：忽略 更新记录.txt 和 history/ 子目录
+   - 207 且根下含 ≥1 个 {D}-v{主}.{次}.{修}.zip → D 才算 App,取最大版本 → 得 版本/大小
    - 文件名前缀 ≠ 目录名 D 的 zip 一律忽略(防止放错目录)
 3. 过滤: 本机已装的且版本 >= 云盘版本 → 不显示/显示"已是最新";未装的 → "下载安装";有新版 → "更新"
 4. 用户点下载 → GET zip 到临时文件(校验字节数) → 解压取 .apk → Intent 调系统安装器
-5. 可选: GET {D}/meta.json (若存在则显示中文名/包名/简介;不存在就用目录名)
+5. 可选: GET {D}/update/更新记录.txt 显示更新说明(404/空 → 暂无更新说明)
+6. 可选: GET {D}/meta.json (若存在则显示中文名/包名/简介;不存在就用目录名)
 ```
-
-- **请求数**：全量发现 = 1（总目录）+ M（每个一级子目录各 1 次，含非 App 目录）个 PROPFIND：如 3 个 App + 1 个共享只读目录 = 5 次；每天 1 次，忽略不计。
-- **可选元信息 `{app}/meta.json`**（不给也能跑）：`{"name":"…","packageName":"…","desc":"…"}`，放在 `appN/` 根下。
 
 ### 7.3 安装别的 App 包的 Android 限制（必须知道）
 
@@ -552,7 +628,9 @@ D7F3,25,PASS
 | 未来场景                         | 你要做什么                                                              | 已有 App 要改代码吗    | 说明                                             |
 | -------------------------------- | ----------------------------------------------------------------------- | ---------------------- | ------------------------------------------------ |
 | **新增第 4/5…个 App** | 建 `appN/` 及子目录，放 `appN/update/appN-v1.0.0.zip` | 不用 | 自动发现（第 7 节：`update/` 里放了包才列出） |
-| **某 App 发新版**                | 往 `appN/update/` 传新 `appN-vX.Y.Z.zip`                                | 不用                   | 文件名即版本；可保留旧包，取最大版本；也可删旧包 |
+| **某 App 发新版** | 往 `appN/update/` 根下传新 `appN-vX.Y.Z.zip`；改 `appN/update/更新记录.txt`；把旧包拖进 `appN/update/history/` | 不用 | 目录结构不变；App 只认根下 zip 取最大版本；`history/` 不读 |
+| **归档旧升级包** | 网页端把旧 `{app}-v*.zip` 拖进 `{app}/update/history/`（或 `MOVE`） | 不用 | App 不读不列、不参与版本比较；最新包必须留在根下 |
+| **查看历史更新记录** | 管理员网页端看 `{app}/update/更新记录.txt` 与 `history/` 旧包 | 不用 | 纯人工查阅；App 不读 `history/` |
 | **App 新增一种 CSV 业务**        | 什么都不用做（云盘不用建目录/改配置）                                  | 要（App 里加中文业务名常量/导出入口） | 直接传到 `CSV/{YYYY-MM}/`，靠文件名中文业务名区分 |
 | **换月/跨年**                    | 什么都不用做                                                            | 不用                   | App 首次上传该月自动 `MKCOL 2027-01`             |
 | **新增手机（10→更多）**          | 装上 App 首启自动建型号目录                                             | 不用                   | 需重新估算 600 次/30 分钟与 1GB/月               |
@@ -563,6 +641,7 @@ D7F3,25,PASS
 | **新全局配置项**                 | 改 `config/default.json`                                                | 不用（前提：解析宽容） | 老 App 忽略未知键                                |
 | **新增/修改共享问卷（跨 App 配置）** | 改 `LXHL_anomaly_stats/config.json` 的 `surveys` 映射                     | 不用                   | 所有 App 只读；**仅手动「刷新」按钮时 GET，不自动刷新**（§6.6） |
 | **修改某 App 的问题反馈**        | 网页端直接改 `{app}/feedback.txt`，或对应 App 手机写后推送                 | 不用                   | 每个 App 自己一份；手动拉取/推送（§6.7）        |
+| **在多个 App 之间传 TXT 文本**   | 任一 App 的「更多 → 云TXT文本」拉取/编辑/推送，或网页端直接改 `云TXT文本.TXT` | 不用                   | 所有 App 共用一份 `LXHL_app_data/云TXT文本.TXT`；手动拉取/推送（§6.8） |
 | **清空某 App 的问题反馈**        | 手机/网页把 `{app}/feedback.txt` 清空保存（0 字节合法）                    | 不用                   | 无限制；不做历史版本                            |
 | **新增数据类（报表/图片等）** | 在 `{app}/` 下加新顶层目录，沿用「月份」分法，如 `report/2026-12/` | 按需 | **别放总目录根下**（否则发现时多 1 次 PROPFIND；无 `update/` 会跳过） |
 | **清理旧 CSV**                   | 管理员在网页端/客户端删月份目录                                         | 不用                   | 释放空间；App 不在云端删数据                     |
@@ -572,7 +651,7 @@ D7F3,25,PASS
 
 **命名空间的留白（照着走就不会冲突）**：
 
-- 总目录下：放各 App 的目录 + 共享只读 `LXHL_anomaly_stats/` + 可放 `README.txt`；**无 `update/` 的目录自动跳过，但不要建带 `update/` 又放 `*-v*.zip` 的杂目录**（会被当成 App）；目录名 = 该 App 的英文代号，各 App 不同；
+- 总目录下：放各 App 的目录 + 共享只读 `LXHL_anomaly_stats/` + 共享文件 `云TXT文本.TXT` + 可放 `README.txt`；**无 `update/` 的目录自动跳过，但不要建带 `update/` 又放 `*-v*.zip` 的杂目录**（会被当成 App）；目录名 = 该 App 的英文代号，各 App 不同；
 - 每个 `appN/` 下：固定 `update` `config` `CSV` `{device_id}` 四类 + 根下文件 `feedback.txt`（§6.7），新类型另起英文顶层目录（不占用这些名字）；
 - `CSV/` 下：只有月份 `YYYY-MM`（无类型子目录）；
 - 设备目录名（型号 ASCII）：`^[A-Za-z0-9][A-Za-z0-9_-]*$`。
@@ -642,12 +721,14 @@ D7F3,25,PASS
 | 3GB 额度                            | 约 6 次单 App 全量 或 2 次三 App 全量 |
 
 **控制手段**：① 每天最多检查 1 次；② 同版本本地已有不重下；③ 发版频率控制、非必要不发；④ 先小范围试装再全量；⑤ 关注网页端账户信息里的已用下载流量。
+> 更新记录 `更新记录.txt` 通常几 KB，且只在检查到有新版本时 GET 1 次（按版本缓存），流量可忽略；`history/` App 不读，不产生流量。
 
 ### 11.3 请求频率（600 次/30 分钟，账号共享）
 
 - CSV 直传（每条 = 1 次 PROPFIND 查重 + 1 次 PUT）：4 台产线 ≈ 240 次/30 分钟；10 台全开 ≈ 600 次/30 分钟（顶到 600 上限，需错峰/降频）；
 - 发现/升级检查：每天 1 次，全量 = 1（总目录）+ 每个一级子目录各 1 次（含 `LXHL_anomaly_stats/` 这类非 App 目录；3 个 App + 1 个共享目录 = 5 次），可忽略；
-- 共享配置（§6.6）和各 App 反馈文本（§6.7）**都不自动刷新/不定时轮询**：仅用户点「刷新」/「推送」时各 1 次 GET/PUT；
+- 更新说明 `更新记录.txt`：只有发现新版本时才 GET 1 次（几 KB），无新版本 0 次；不做定时拉取/轮询
+- 共享配置（§6.6）、各 App 反馈文本（§6.7）与共用云 TXT 文本（§6.8）**都不自动刷新/不定时轮询**：仅用户点「刷新」/「推送」时各 1 次 GET/PUT；
 - 所有定时任务加 0~60 秒随机抖动；重试用指数退避，严禁死循环；
 - 监控 429/503/403：出现即暂停上传并提示（403 先查是否开了微信二次验证）。
 
@@ -665,6 +746,7 @@ D7F3,25,PASS
 - [x] 复测 `MKCOL`：**已存在目录也返回 201**（不是 405）、父目录缺失 409、临时目录建/删 201/204；`ensureDir` 把 201/405 都当成功、409 先建父
 - [x] 曾建的 `type4`~`type7` 已删除
 - [x] 2026-12-18（v4.8）：CSV 扁平化 —— 两个已部署 App 的 `CSV/type1~3/` 已删除、新建 `CSV/2026-12/`（MKCOL 201）、`default.json` 去 `csv_types`（PUT 204）；实测 `测试记录_20261218_161000.csv`（schema=2，含 `phone_model`）PUT 201 / PROPFIND 207 / GET 200 / DELETE 204
+- [x] 2026-12-20（v4.10）：两个已部署 App 的 `update/` 下建 `history/`（MKCOL 201）与空文件 `更新记录.txt`（0 字节）；实测中文名 PUT 201/204、GET 200、写入示例回读一致并恢复空；`PROPFIND update/` 207 列出 zip + `history` + `更新记录.txt`；现有 zip 未动
 - [ ] 待办：`app1/update/` 放第一个升级包 zip（如 `app1-v1.0.0.zip`）；`app2`、`app3` 目录等开发时再建
 
 ### 阶段 1：Flutter 接入 WebDAV
@@ -677,7 +759,9 @@ D7F3,25,PASS
 - [ ] 通用配置读取、自定义配置读写
 - [ ] 共享问卷表：**手动「刷新」按钮** GET `LXHL_anomaly_stats/config.json`（不自动刷新）→ 取 `surveys[代号]` 飞书链接、本地缓存 + 失败兜底（§6.6）
 - [ ] 各 App 自己的反馈页：刷新（GET `{app}/feedback.txt`）→ 文本框随便写 → 推送（全量 PUT `{app}/feedback.txt`）（§6.7；不自动刷新；只读写本 App 的）
-- [ ] 升级检查（`PROPFIND update/` → 版本比较 → 下载 zip → 校验字节 → 解压取 apk → 安装）
+- [ ] 共用云 TXT 文本页：刷新（GET `LXHL_app_data/云TXT文本.TXT`）→ 文本框随便写 → 推送（全量 PUT 同路径）（§6.8；所有 App 共用一份、不自动刷新；与反馈同一套 UI）
+- [ ] 升级检查（`PROPFIND update/` 根下 zip → 版本号与本地 `versionName` 比较 → 有新版本时 GET `更新记录.txt` 整段展示 → 下载 zip → 校验字节 → 解压取 apk → 安装）；忽略 `history/` 与 `更新记录.txt` 的版本判定
+- [ ] 更新记录展示：404/0 字节/GET 失败显示「暂无更新说明」且不阻断更新；同版本缓存不重复拉
 - [ ] 跨 App 发现（`PROPFIND 总目录` → 逐个 `PROPFIND {目录}/update/` → **有 `{目录名}-v*.zip` 才算 App**，否则跳过）与"更多应用"页（可选）
 
 ### 阶段 3：CSV 上传队列（按月扁平）
@@ -750,6 +834,17 @@ D7F3,25,PASS
 | 反馈 txt 存成 GBK / 用旧编辑器改坏编码         | GET 回来中文乱码                         | 统一 UTF-8；App 读写都用 UTF-8，读取容忍 BOM |
 | 某 App 的 `feedback.txt` 还没有/被删            | GET 404 当出错崩掉                       | App 容错：404 当空文本；推送 PUT 会自动建文件（`appN/` 目录在即可） |
 | 反馈 txt 清空后 PUT 0 字节                     | 有的 HTTP 库不发 Content-Length 报 411   | 实测空文件 PUT 201/204 成功；用正常发送 Content-Length: 0 的库 |
+| 把共用 `云TXT文本.TXT` 当成每 App 一份或放错目录 | 各 App 内容对不上 / 找不到文件            | 定死在总目录根下 `LXHL_app_data/云TXT文本.TXT`；所有 App 共用一份；用法同问题反馈（§6.8） |
+| 云 TXT 文本文件名中文未编码                    | PUT/GET 404 或 400                        | 该路径段 `Uri.encodeComponent`（UTF-8 百分号编码，§5）；总目录下放文件不会影响 App 发现（只扫子目录） |
+| 云 TXT 文本/反馈做成自动刷新或定时轮询          | 撞 600 次/30 分钟上限                     | 仅手动「刷新」/「推送」按钮触发 GET/PUT（§6.7 / §6.8） |
+| 以为「包体积更大/重新打包」就会提示更新 | 手机一直显示已是最新 | 只比 `update/` 根下 zip 文件名里的版本号；要更新必须把 `versionName` 且 `versionCode` 递增 |
+| 升级包版本号 ≤ 本地版本 | 判定「不大于本地版本」，不提示更新 | 发版必涨版本号；zip 名 = APK `versionName`，`pubspec` 的 `+n` 也递增 |
+| 把最新包也拖进 `update/history/` | 根下无 `{app}-v*.zip` → 该目录不算 App、检查不到更新 | `update/` 根下永远留当前最新 zip；`history/` 只放旧包 |
+| 想在 `history/` 里放旧包让手机回滚 | App 不读 `history/`；低版本不触发更新、Android 也不允许降级装 | 回滚要发一个版本号更高的包（内容回退）重新走发版 |
+| `更新记录.txt` 中文名未编码 | GET 404/400 | 该路径段 `Uri.encodeComponent`；`PROPFIND href` 先 decode |
+| `更新记录.txt` 缺失/为空/写乱 | 弹窗没说明或显示很乱 | 固定放 `{app}/update/更新记录.txt` 根下；App 整段原样展示，404/空/失败显示「暂无更新说明」且不挡更新 |
+| `更新记录.txt` 存成 GBK | 中文乱码 | 统一 UTF-8；读取容忍 BOM，写回无 BOM |
+| 更新检查把 `history/` 里旧包也当候选 | 选错版本/列出旧包 | `PROPFIND update/ Depth:1` 结果只筛根下 `{app}-v*.zip`，目录与 txt 全部忽略 |
 
 ---
 
@@ -765,4 +860,4 @@ D7F3,25,PASS
 
 ---
 
-*文档结束（v4.8 通用模板，2026-12-18 第十三轮：CSV 扁平化 —— 取消 `CSV/type1~3/`，统一 `/{app}/CSV/{YYYY-MM}/`；文件名 `{中文业务名}_{yyyyMMdd_HHmmss}.csv`；`#meta` schema=2 去 `type`/`type_name`、加 `phone_model`；上传前 PROPFIND 同月目录查重）。阶段 0 已跑通（含 MKCOL / 中文文件名 / 共享目录与反馈文本 / 扁平 CSV 实测）；下一步：按阶段 1 用 Flutter 接入。*
+*文档结束（v4.10 通用模板，2026-12-20 第十五轮：`update/` 增加 `更新记录.txt`（纯文本累计、App 整段展示、缺失/空不挡更新）与 `history/`（旧包手动归档、App 不读不列），并明确版本判定只看 `update/` 根下 zip 的版本号且必须严格大于本地 `versionName`、发版流程 = 传新包到根 + 改 `更新记录.txt` + 把旧包拖进 `history/`）。阶段 0 已跑通；下一步：按阶段 1 用 Flutter 接入。*

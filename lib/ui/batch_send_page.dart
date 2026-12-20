@@ -16,6 +16,7 @@ import '../util/voice_announcer.dart';
 import 'admin_dialogs.dart';
 import 'bt_param_card.dart';
 import 'camera_scan_page.dart';
+import 'common_more_menu.dart';
 import 'generic_config_card.dart';
 import 'generic_device_list_card.dart';
 import 'record_table_card.dart';
@@ -737,11 +738,7 @@ class _BatchSendPageState extends State<BatchSendPage> {
             '${widget.series.displayName}批量下发指令'),
         centerTitle: true,
         actions: [
-          IconButton(
-            tooltip: '使用说明',
-            icon: const Icon(Icons.help_outline),
-            onPressed: _showHelp,
-          ),
+          CommonMoreMenuButton(onShowHelp: _showHelp),
         ],
       ),
       body: ListView(

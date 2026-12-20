@@ -10,16 +10,33 @@
 library;
 
 /// 显示用的版本名（与 pubspec 的 `version:` 前半段一致）。
-const String kAppVersionName = '1.3.0';
+const String kAppVersionName = '1.4.0';
 
 /// Android versionCode（与 pubspec 的 `version:` 后半段一致）。
-const int kAppVersionCode = 5;
+const int kAppVersionCode = 6;
 
 /// App 名称（界面标题用）。
 const String kAppName = '蓝牙批量下发指令';
 
 /// 各版本更新内容（**新版在最前面**）。
 const List<AppRelease> kAppReleases = <AppRelease>[
+  AppRelease(
+    version: '1.4.0',
+    code: 6,
+    date: '2026-12-20',
+    items: <String>[
+      '接入通用基础模块：软件更新 / 问题反馈 / 云TXT文本 / 工厂异常统计表 / '
+          'CSV表格自动上传 / 通用配置上传下载 / 本机流量 / 调试 / 版本',
+      '一楼系列选择页右上角新增「更多」三个点；二楼工作页右上角「?」'
+          '也换成「更多」，「使用说明」并入菜单第一项',
+      '调试模块收口到 lib/common/debug（旧 lib/debug 废弃），日志/崩溃/'
+          '长按定位/调试页统一从「更多 → 调试」进入',
+      'CSV 导出改为统一格式：#meta（schema=2）+ 表头 + 数据，'
+          '文件名带秒级时间戳；导出后自动登记上传坚果云 BLE-Batch-Send/CSV/',
+      '启动时每天最多自动检查一次云端新版本（BLE-Batch-Send/update/）',
+      '新增 Android 原生桥：升级包流式解压/安装/导出 APK，以及读取手机型号',
+    ],
+  ),
   AppRelease(
     version: '1.3.0',
     code: 5,

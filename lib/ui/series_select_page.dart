@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../config/app_meta.dart';
 import '../series/product_series.dart';
 import 'batch_send_page.dart';
+import 'common_more_menu.dart';
+import 'update_prompt.dart';
 
 /// ═════════════════════════════════════════════════════════════════
 /// 系列选择页（App 打开的第一个界面）。
@@ -13,8 +15,22 @@ import 'batch_send_page.dart';
 /// - **选完不能返回重选**：选错系列只能把 App 彻底关掉重新打开
 ///   （pushReplacement 进入，路由栈里没有返回目标）。
 /// ═════════════════════════════════════════════════════════════════
-class SeriesSelectPage extends StatelessWidget {
+class SeriesSelectPage extends StatefulWidget {
   const SeriesSelectPage({super.key});
+
+  @override
+  State<SeriesSelectPage> createState() => _SeriesSelectPageState();
+}
+
+class _SeriesSelectPageState extends State<SeriesSelectPage> {
+  @override
+  void initState() {
+    super.initState();
+    // 软件更新：App 启动时每天最多自动检查 1 次（检查自己是否有新版本）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) autoCheckUpdateOnStart(context);
+    });
+  }
 
   void _pick(BuildContext context, ProductSeries series) {
     Navigator.of(context).pushReplacement(
@@ -30,6 +46,14 @@ class SeriesSelectPage extends StatelessWidget {
     return PopScope(
       canPop: false,
       child: Scaffold(
+        appBar: AppBar(
+          title: const Text(kAppName),
+          centerTitle: true,
+          actions: const [
+            // 一级页右上角「更多」三个点：通用基础模块全部入口
+            CommonMoreMenuButton(),
+          ],
+        ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),

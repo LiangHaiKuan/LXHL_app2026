@@ -122,7 +122,7 @@ CMD=hex|AA BB|1|01|1|EE|100|100|读版本
 
 一轮 = 点一次「开始批量下发」= 一张表，可左右翻历史轮次、导出 CSV（走系统分享）。
 
-列（`BLSEND-V2`）：设备标识 / 结果 / 失败原因 / 指令(成功/总) /
+列（表结构 `BLSEND-V2`）：设备标识 / 结果 / 失败原因 / 指令(成功/总) /
 **指令明细(发→收)** / 耗时(s) / 完成时间 / MAC。
 
 「指令明细」把每一条指令都记下来，形如：
@@ -138,8 +138,35 @@ CMD=hex|AA BB|1|01|1|EE|100|100|读版本
 把设备真实回复原样记进「收 XXX」，此时标记 `✔（未校验）`，判失败只看有没有勾校验。
 没填通知特征 UUID → 收不到通知，「收」一栏就是「无」。
 
-CSV 第 1 行是 `BLSEND-V2,,<本轮配置摘要>`，分析脚本先读版本号决定列规则。
-老表（`BLSEND-V1`）没有明细列，仍可正常打开导出。
+CSV 已统一改为通用基础模块的 `CsvFormat`（架构文档 §6.5，schema=2）：
+第 1 行 `#meta,schema=2,app=BLE-Batch-Send,app_version=...,device=...,phone_model=...,created=...,timezone=...`，
+第 2 行是列标题，第 3 行起是数据；文件名 `{系列id}下发记录_{yyyyMMdd_HHmmss}.csv`，
+写到 `<文档目录>/BLEBatchSendRecords/`，写完自动登记并上传到
+坚果云 `BLE-Batch-Send/CSV/{YYYY-MM}/`（旧的 `BLSEND-V2,,标题` 表头写法已废弃，
+数据模型里 `schema.id` 仍用于本地 `records.json` 版本标识）。
+
+## 五之三、右上角「更多」与通用基础模块（坚果云）
+
+一级「选择产品系列」页和二级工作页右上角都是「⋮ 更多」菜单（公共模块在 `lib/common/`）：
+
+| 菜单项 | 作用 | 云端位置（`LXHL_app_data/` 下） |
+|---|---|---|
+| 使用说明 | 仅二级工作页显示（原右上角 `?` 内容） | — |
+| 软件更新 | 检查/下载/安装新版本，启动每天自动查 1 次 | `BLE-Batch-Send/update/BLE-Batch-Send-vX.Y.Z.zip` |
+| 问题反馈 | 拉取/编辑/推送反馈文本 | `BLE-Batch-Send/feedback.txt` |
+| 云TXT文本 | 所有 App 共用一份的文本 | `云TXT文本.TXT` |
+| 工厂异常统计表 | 进入前输密码 `lxhl` | `LXHL_anomaly_stats/config.json` |
+| CSV表格自动上传 | 看上传台账/手动扫一遍 | `BLE-Batch-Send/CSV/{YYYY-MM}/` |
+| 通用配置上传/下载 | 上传需密码 `lhk` | `BLE-Batch-Send/config/default.json` |
+| 本机流量 | 每 30 天上传 100MB/下载 300MB，超限输密码 `lhk` 放行 24h | 仅本机统计 |
+| 调试 | 日志通道/日志页/自检/更新记录/说明 | 局域网，无云端 |
+| 版本 | 应用/包名/分支/构建号/日志地址 | — |
+
+- 换项目/接通用模块只改 `lib/core/common_binding.dart` 的 `kCommonAppCode`
+  （本 App = `BLE-Batch-Send`），`lib/common/` 内一行不改；
+- 调试模块已收口到 `lib/common/debug/`（旧 `lib/debug/` 已删除），启动走
+  `CommonServices.instance.debug.start(...)`；
+- 应用标识/版本唯一来源：`lib/core/app_info.dart` → `lib/config/app_meta.dart`。
 
 ## 五之二、扫码配置与黑白名单
 
@@ -158,9 +185,10 @@ CSV 第 1 行是 `BLSEND-V2,,<本轮配置摘要>`，分析脚本先读版本号
 ## 六、版本与更新记录
 
 - 版本号在 `lib/config/app_meta.dart` 与 `pubspec.yaml` **两处一起改**；
-- 每次发版 `versionCode` 必须 +1（现在是 `1.3.0+5`），否则 Android 拒绝覆盖安装，
+- 每次发版 `versionCode` 必须 +1（现在是 `1.4.0+6`），否则 Android 拒绝覆盖安装，
   现场就得先卸载旧版，数据全丢；
-- App 内「选择产品系列」页拉到最底部能看到版本号和历次更新内容。
+- App 内「选择产品系列」页拉到最底部能看到版本号和历次更新内容；`assets/changelog.md`
+  是「更多 → 调试 → 更新记录」页的来源，改版时顺手同步。
 
 ## 六之二、应用图标
 

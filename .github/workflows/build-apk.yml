@@ -38,6 +38,14 @@ jobs:
       - name: 覆盖 Manifest（蓝牙/相机权限 + 应用名）
         run: cp ci/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
 
+      # 原生桥：软件更新（解压/安装/导出 APK）+ 设备型号查询（CSV #meta）
+      - name: 注入原生桥 MainActivity 与 FileProvider 路径
+        run: |
+          mkdir -p android/app/src/main/kotlin/com/lhk/ble_batch_send android/app/src/main/res/xml
+          cp ci/MainActivity.kt android/app/src/main/kotlin/com/lhk/ble_batch_send/MainActivity.kt
+          cp ci/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+          ls -l android/app/src/main/kotlin/com/lhk/ble_batch_send/MainActivity.kt android/app/src/main/res/xml/file_paths.xml
+
       # 应用图标：ci/icon/ 里准备好 5 个尺寸就覆盖模板图标（没有就保留默认）
       - name: 覆盖应用图标（有则生效）
         run: |

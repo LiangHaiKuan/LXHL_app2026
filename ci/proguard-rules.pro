@@ -32,6 +32,9 @@
 # ---- 权限：permission_handler ----
 -keep class com.baseflow.permissionhandler.** { *; }
 
+# ---- 打开外链：url_launcher ----
+-keep class io.flutter.plugins.urllauncher.** { *; }
+
 # ---- Flutter 插件自动注册（防止插件被整体剥掉）----
 -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
 -keep class * implements io.flutter.embedding.engine.plugins.FlutterPlugin { *; }

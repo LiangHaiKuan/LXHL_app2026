@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../common/common_services.dart';
+import '../common/csv_upload/csv_format.dart';
+import '../core/device_identity.dart';
 import '../util/a4_log.dart';
 import 'send_record.dart';
 
@@ -24,6 +27,12 @@ class SendRecordStore extends ChangeNotifier {
 
   /// 表结构（界面表格与 CSV 导出共用）。
   final SendRecordSchema schema = SendRecordSchema.current;
+
+  /// 导出的 CSV 统一落盘目录名（`{文档目录}/BLEBatchSendRecords/`）。
+  static const String csvDirName = 'BLEBatchSendRecords';
+
+  /// 各系列 CSV 固定中文业务名（按系列隔离，文件名 = 业务名_时间戳.csv）。
+  String get csvBusinessName => '${seriesId}下发记录';
 
   String get _dirName => '${seriesId}SEND';
 
@@ -68,7 +77,6 @@ class SendRecordStore extends ChangeNotifier {
     if (_cacheFile != null) return _cacheFile!;
     final dir = await _baseDir();
     _cacheFile = File('${dir.path}${Platform.pathSeparator}records.json');
-    _exportDirPath = '${dir.path}${Platform.pathSeparator}export';
     return _cacheFile!;
   }
 
@@ -183,10 +191,7 @@ class SendRecordStore extends ChangeNotifier {
   Future<String?> exportRound(int index) async {
     if (_rounds.isEmpty) return null;
     final i = index.clamp(0, _rounds.length - 1);
-    final round = _rounds[i];
-    final csv = schema.buildCsv(round.records, title: round.title);
-    final name = '${seriesId}下发记录_第${i + 1}轮_${_fileStamp()}.csv';
-    return _writeCsv(name, csv);
+    return _writeCsv(csvBusinessName, schema.tableOf(_rounds[i].records));
   }
 
   /// 导出全部表（每张一个 CSV），返回路径列表。
@@ -199,17 +204,45 @@ class SendRecordStore extends ChangeNotifier {
     return paths;
   }
 
-  Future<String?> _writeCsv(String name, String csv) async {
+  /// 写 CSV（统一 `CsvFormat`：`#meta` schema=2 + 表头 + 数据，UTF-8 带 BOM）。
+  ///
+  /// 写完立刻登记到通用基础模块的 CSV 自动上传库
+  /// (`{app}/CSV/{YYYY-MM}/{中文业务名}_{yyyyMMdd_HHmmss}.csv`)。
+  Future<String?> _writeCsv(String businessName, List<List<dynamic>> table) async {
     try {
-      final base = await _baseDir();
-      final dir = Directory('${base.path}${Platform.pathSeparator}export');
+      final docs = await getApplicationDocumentsDirectory();
+      final dir = Directory('${docs.path}${Platform.pathSeparator}$csvDirName');
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
       _exportDirPath = dir.path;
-      final f = File('${dir.path}${Platform.pathSeparator}$name');
-      await f.writeAsString(csv, flush: true);
+      var when = DateTime.now();
+      when = DateTime(when.year, when.month, when.day, when.hour, when.minute,
+          when.second);
+      var f = File('${dir.path}${Platform.pathSeparator}'
+          '${CsvFormat.fileName(businessName, when)}');
+      while (await f.exists()) {
+        when = when.add(const Duration(seconds: 1));
+        f = File('${dir.path}${Platform.pathSeparator}'
+            '${CsvFormat.fileName(businessName, when)}');
+      }
+      final device = await DeviceIdentity.load();
+      final config = CommonServices.instance.config;
+      final meta = CsvMeta(
+        app: config.appCode,
+        appVersion: config.appVersion,
+        device: device.deviceId,
+        phoneModel: device.phoneModel,
+        created: when,
+      );
+      final content = CsvFormat.build(table: table, meta: meta);
+      await f.writeAsString('\uFEFF$content', flush: true);
       A4Log.stage('CSV 已导出: ${f.path}');
+      try {
+        await CommonServices.instance.csvUpload.registerDirectory(dir.path);
+      } catch (e) {
+        A4Log.stage('CSV 登记自动上传失败: $e');
+      }
       return f.path;
     } catch (e) {
       A4Log.stage('CSV 导出失败: $e');
@@ -229,10 +262,4 @@ class SendRecordStore extends ChangeNotifier {
 
   static String _readableTime(DateTime t) => '${t.year}-${_p2(t.month)}-'
       '${_p2(t.day)} ${_p2(t.hour)}:${_p2(t.minute)}';
-
-  static String _fileStamp() {
-    final t = DateTime.now();
-    return '${t.year}${_p2(t.month)}${_p2(t.day)}_'
-        '${_p2(t.hour)}${_p2(t.minute)}${_p2(t.second)}';
-  }
 }
