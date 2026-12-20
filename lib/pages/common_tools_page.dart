@@ -37,8 +37,13 @@ class CommonToolsPage extends StatelessWidget {
               '所有 App 共用的一份纯文本',
               () => CloudTxtPage(services: CommonServices.instance)),
           _sectionTitle(context, '云盘 · 共享 / 数据'),
-          _tile(context, Icons.assignment_late_outlined, '工厂异常统计表',
-              '共享只读问卷表（进入需密码）', _openAnomalyStats),
+          _actionTile(
+            context,
+            Icons.assignment_late_outlined,
+            '工厂异常统计表',
+            '共享只读问卷表（进入需密码）',
+            () => _openAnomalyStats(context),
+          ),
           _tile(context, Icons.table_chart_outlined, 'CSV表格自动上传',
               '扫描登记目录，自动上传云端',
               () => CsvUploadPage(services: CommonServices.instance)),
@@ -53,6 +58,18 @@ class CommonToolsPage extends StatelessWidget {
               '日志 / 自检 / 长按定位 / 更新记录', () => const DebugPage()),
         ],
       ),
+    );
+  }
+
+  /// 带自定义 onTap 的条目（用于需要额外逻辑的入口，如异常统计表密码校验）。
+  Widget _actionTile(BuildContext context, IconData icon, String title,
+      String subtitle, VoidCallback onTap) {
+    return ListTile(
+      leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+      title: Text(title),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+      trailing: const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
+      onTap: onTap,
     );
   }
 
