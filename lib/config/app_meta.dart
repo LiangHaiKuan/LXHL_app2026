@@ -8,14 +8,27 @@
 /// ═══════════════════════════════════════════════════════════════════
 library;
 
-const String kAppVersionName = '1.4.0';
-const int kAppVersionCode = 6;
+const String kAppVersionName = '1.5.0';
+const int kAppVersionCode = 7;
 
 /// App 名称（界面标题用）。
 const String kAppName = 'SN烧录';
 
 /// 各版本更新内容（新版在最前面）。
 const List<AppRelease> kAppReleases = <AppRelease>[
+  AppRelease(
+    version: '1.5.0',
+    code: 7,
+    date: '2026-12-20',
+    items: <String>[
+      '接入通用基础模块 lib/common（与批量OTA同一套）：软件更新 / 问题反馈 / 云TXT文本 / 工厂异常统计表 / CSV表格自动上传 / 通用配置上传下载 / 本机流量 / 调试 / 版本',
+      '一楼（选系列页）右上角新增「更多」三个点，通用基础模块入口全部收进菜单；启动每天自动检查一次更新',
+      '二楼右上角原来的「烧录日志」「烧录记录」两个按钮收进「更多」三个点，同时新增「使用说明」',
+      '云盘目录绑定 SN-Burn：升级包放 SN-Burn/update/SN-Burn-vX.Y.Z.zip，配置、反馈、CSV 各自走对应目录',
+      '旧调试接口 lib/debug 废弃，统一改用 lib/common/debug（通过 CommonServices.instance.debug 启动）',
+      'Android 原生桥接入：软件更新解压 APK 后可安装/导出到手机下载目录',
+    ],
+  ),
   AppRelease(
     version: '1.4.0',
     code: 6,

@@ -18,8 +18,8 @@
 
 | 楼层 | 内容 |
 |---|---|
-| 一楼 | 选系列：`自营系列` / `T11 系列` 可用；C3 / R4-5 / R4-7 / T15 显示「占坑待开发」 |
-| 二楼 | 烧录首页：① 烧录方法 ② 列配置 ③ 表格 ④ 烧录数据 ⑤ **服务与指令**（服务和特征 + 高级指令合成一张卡） |
+| 一楼 | 选系列：`自营系列` / `T11 系列` 可用；C3 / R4-5 / R4-7 / T15 显示「占坑待开发」；右上角「更多」三个点 = 通用基础模块 |
+| 二楼 | 烧录首页：① 烧录方法 ② 列配置 ③ 表格 ④ 烧录数据 ⑤ **服务与指令**（服务和特征 + 高级指令合成一张卡）；右上角「更多」= 使用说明 / 烧录记录 / 烧录日志 / 通用基础模块 |
 | 三楼 | 蓝牙搜索：名称包含 + 信号下限 + 设备列表 + 连接 |
 | 四楼 | 烧录界面：单个号码 / 表格烧录 / 扫码输入 |
 
@@ -101,7 +101,7 @@ T11 现场偶发「App 显示成功、设备根本没反应」（十次里一次
 
 每烧一次都在 `SNBURN/burn_log.txt` 留一条：
 `时间 / 系列 / 入口 / 设备名 / 行码 / 判定 / 用时 / 丢弃回显包数 / 发送hex / 收到hex`。
-2 楼右上角「烧录日志」可以查看、复制全部、清空。再碰到偶发失败，直接复制出来对账。
+2 楼右上角「更多（三个点）→ 烧录日志」可以查看、复制全部、清空。再碰到偶发失败，直接复制出来对账。
 
 ## 四、服务和特征（默认 Nordic UART）
 
@@ -143,6 +143,11 @@ T11 现场偶发「App 显示成功、设备根本没反应」（十次里一次
 ```
 lib/
   main.dart                      入口（SN烧录）
+  common/                        通用基础模块（冻结库，来自 OTA，不在业务里改）
+    update/ feedback/ cloud_txt/ quota/ anomaly_stats/ csv_upload/ config_sync/ webdav/ debug/
+  core/
+    app_info.dart                包名 / 应用名 / 版本（common_config 读取）
+    common_binding.dart          绑定本 App 云盘目录 kCommonAppCode = 'SN-Burn'
   config/app_meta.dart           版本号 + 更新记录（发版两处一起改）
   series/
     series_profile.dart          系列档案（广播规则 / GATT 通道）
@@ -159,20 +164,31 @@ lib/
     burn_history.dart            烧录记录
     burn_mode.dart               三种入口枚举
   ui/
-    series_select_page.dart      一楼
-    burn_method_page.dart        二楼
+    series_select_page.dart      一楼（右上角更多：通用基础模块）
+    burn_method_page.dart        二楼（右上角更多：使用说明 / 烧录记录 / 烧录日志 / 通用模块）
     burn_scan_page.dart          三楼
     single_burn_page.dart        四楼：单个号码
     table_burn_page.dart         四楼：表格（SN / HEX）
     burn_history_page.dart       烧录数据
+    common_more_menu.dart        右上角三个点菜单（一级/二级共用）
+    version_dialog.dart          版本信息
+    update_prompt.dart           启动每日检查更新
     widgets/                     SectionCard / BurnCard / DeviceBar
+  widgets/section_card.dart      lib/common 页面用的卡片容器
   scan_input/                    扫码黑箱（相机扫码，单个号码烧录用）
+assets/
+  changelog.md                   调试页「更新记录」内容
+  sounds/beep.wav dup.wav        扫码提示音
 ci/
   icon/ic_launcher_{48..192}.png 应用图标（SN / 烧录 两行两字）
   icon_candidates/9_SN烧录_蓝渐变.png  图标母版
-  inject_android.py              签名 / R8 / ABI / 蓝牙+相机权限注入
+  inject_android.py              签名 / R8 / ABI / 蓝牙+相机权限 / 更新器原生桥注入
+  MainActivity.kt                更新器原生模板（common/native_updater）
+  file_paths.xml                 FileProvider 路径配置
   ble-release.jks                固定发布签名（别删，删了要重装）
 ```
+
+云盘目录：`LXHL_app_data/SN-Burn/`（升级包 `update/SN-Burn-vX.Y.Z.zip`，更新记录 `update/更新记录.txt`，旧包归档 `update/history/`，反馈 `feedback.txt`，配置 `config/default.json`，CSV `CSV/{YYYY-MM}/`）。
 
 ## 八、云编译 + 装机
 

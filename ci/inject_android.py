@@ -205,6 +205,140 @@ def verify_manifest():
     print("manifest 校验通过：蓝牙 + 定位(≤安卓11) + 相机权限齐了")
 
 
+def inject_manifest_common():
+    """通用基础模块（软件更新 / 浏览器打开）需要的 manifest 项。"""
+    src = open(MANIFEST, encoding="utf-8").read()
+    if "xmlns:tools" not in src:
+        anchor = 'xmlns:android="http://schemas.android.com/apk/res/android"'
+        if anchor not in src:
+            fail("manifest 的 xmlns:android 声明找不到，模板变了")
+        src = src.replace(
+            anchor,
+            anchor + '\n    xmlns:tools="http://schemas.android.com/tools"',
+            1,
+        )
+
+    perms = []
+    if "REQUEST_INSTALL_PACKAGES" not in src:
+        perms.append('    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />')
+    if "WRITE_EXTERNAL_STORAGE" not in src:
+        perms.append(
+            '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\n'
+            '        android:maxSdkVersion="28" />'
+        )
+    if perms:
+        block = "\n".join(perms) + "\n"
+        if "<application" not in src:
+            fail("manifest 里没有 <application>，模板变了")
+        src = src.replace("<application", block + "\n    <application", 1)
+
+    if "androidx.core.content.FileProvider" not in src:
+        provider = (
+            '        <!-- 通用基础模块·软件更新：把缓存里的 APK 交给系统安装器 -->\n'
+            '        <provider\n'
+            '            android:name="androidx.core.content.FileProvider"\n'
+            '            android:authorities="${applicationId}.fileprovider"\n'
+            '            android:exported="false"\n'
+            '            android:grantUriPermissions="true">\n'
+            '            <meta-data\n'
+            '                android:name="android.support.FILE_PROVIDER_PATHS"\n'
+            '                android:resource="@xml/file_paths"/>\n'
+            '        </provider>\n'
+        )
+        if "</application>" not in src:
+            fail("manifest 里没有 </application>，模板变了")
+        src = src.replace("    </application>", provider + "    </application>", 1)
+
+    if 'android:scheme="https"' not in src:
+        intents = (
+            '        <!-- 通用基础模块：用浏览器打开 https 链接（异常统计问卷） -->\n'
+            '        <intent>\n'
+            '            <action android:name="android.intent.action.VIEW"/>\n'
+            '            <data android:scheme="https"/>\n'
+            '        </intent>\n'
+            '        <intent>\n'
+            '            <action android:name="android.intent.action.VIEW"/>\n'
+            '            <data android:scheme="http"/>\n'
+            '        </intent>\n'
+        )
+        if "</queries>" in src:
+            src = src.replace("</queries>", intents + "    </queries>", 1)
+        else:
+            src = src.replace(
+                "</manifest>",
+                "    <queries>\n" + intents + "    </queries>\n</manifest>",
+                1,
+            )
+
+    open(MANIFEST, "w", encoding="utf-8", newline="\n").write(src)
+    print("已注入通用模块 manifest 项（安装权限 / FileProvider / https queries）")
+
+
+def verify_manifest_common():
+    body = open(MANIFEST, encoding="utf-8").read()
+    for token in (
+        "REQUEST_INSTALL_PACKAGES",
+        "WRITE_EXTERNAL_STORAGE",
+        "androidx.core.content.FileProvider",
+        "@xml/file_paths",
+        'android:scheme="https"',
+    ):
+        if token not in body:
+            fail("manifest 通用模块校验失败，缺少：%s" % token)
+    print("manifest 通用模块校验通过：安装权限 + FileProvider + https queries 齐了")
+
+
+def inject_native_updater():
+    """复制 FileProvider 路径 xml，并用通用 updater 版本覆盖生成的 MainActivity.kt。"""
+    if not os.path.isfile(FILE_PATHS_SRC):
+        fail("缺少 ci/file_paths.xml")
+    os.makedirs(os.path.dirname(FILE_PATHS_DST), exist_ok=True)
+    shutil.copyfile(FILE_PATHS_SRC, FILE_PATHS_DST)
+    print("已复制 file_paths.xml ->", FILE_PATHS_DST)
+
+    if not os.path.isfile(MAIN_ACTIVITY_SRC):
+        fail("缺少 ci/MainActivity.kt")
+    targets = []
+    for root, _dirs, files in os.walk(os.path.join(APP_DIR, "src", "main")):
+        if "MainActivity.kt" in files:
+            targets.append(os.path.join(root, "MainActivity.kt"))
+    if not targets:
+        # 兜底：按本仓库包名 com.lhk.sn_burn 写
+        d = os.path.join(APP_DIR, "src", "main", "kotlin", "com", "lhk", "sn_burn")
+        os.makedirs(d, exist_ok=True)
+        targets = [os.path.join(d, "MainActivity.kt")]
+
+    tpl = open(MAIN_ACTIVITY_SRC, encoding="utf-8").read()
+    for target in targets:
+        pkg = ""
+        if os.path.isfile(target):
+            for line in open(target, encoding="utf-8"):
+                m = re.match(r"\s*package\s+([\w.]+)", line)
+                if m:
+                    pkg = m.group(1)
+                    break
+        if not pkg:
+            pkg = "com.lhk.sn_burn"
+        out = re.sub(r"^package\s+.*$", "package " + pkg, tpl, count=1, flags=re.M)
+        open(target, "w", encoding="utf-8", newline="\n").write(out)
+        print("已注入 MainActivity.kt（包名 %s）-> %s" % (pkg, target))
+
+
+def verify_native_updater():
+    if not os.path.isfile(FILE_PATHS_DST):
+        fail("file_paths.xml 未复制成功")
+    found = False
+    for root, _dirs, files in os.walk(os.path.join(APP_DIR, "src", "main")):
+        for f in files:
+            if f == "MainActivity.kt":
+                body = open(os.path.join(root, f), encoding="utf-8").read()
+                if "common/native_updater" in body and "exportApk" in body:
+                    found = True
+    if not found:
+        fail("MainActivity.kt 未注入 common/native_updater 通道")
+    print("native updater 校验通过：common/native_updater + FileProvider xml 齐了")
+
+
 def verify(kts, args):
     path = KTS if kts else GRADLE
     body = open(path, encoding="utf-8").read()
@@ -261,6 +395,10 @@ def main():
     if args.ble:
         inject_manifest_ble()
         verify_manifest()
+    inject_manifest_common()
+    verify_manifest_common()
+    inject_native_updater()
+    verify_native_updater()
 
 
 if __name__ == "__main__":

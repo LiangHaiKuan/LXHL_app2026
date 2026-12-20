@@ -4,20 +4,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'burn/burn_history.dart';
-import 'debug/debug_base.dart';
+import 'common/common_services.dart';
+import 'common/debug/log_bus.dart';
+import 'core/app_info.dart';
+import 'core/common_binding.dart';
 import 'scan_input/scan_input.dart';
 import 'ui/series_select_page.dart';
 
-/// 调试基座参数（跟 pubspec 保持一致）。
-///
-/// `lib/debug/` 是独立模块，不认识本项目的任何东西 —— 名字、版本、分支
-/// 全靠这里传进去。换项目时把 `lib/debug/` 整个文件夹拷走，只改下面几个常量。
-const String kAppId = 'sn_burn';
-const String kAppName = 'SN烧录';
-const String kAppVersion = '1.4.0';
-
 /// ═══════════════════════════════════════════════════════════════════
 /// SN 烧录（蓝牙 SM 码烧录）。
+///
+/// 调试模块与通用基础模块在 `lib/common/`（9 个子库，冻结库，不在业务里改）：
+/// 启动时先 [bindCommonServices] 绑定本 App 云盘目录 `SN-Burn`，
+/// 再通过 `CommonServices.instance.debug` 启动日志通道。
 ///
 /// 楼体结构：
 ///   一楼 选系列（自营 / T11 可用，其余占坑）
@@ -31,8 +30,11 @@ void main() {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      // 通用基础模块先绑定本 App 云盘目录（SN-Burn），再启动其它逻辑。
+      bindCommonServices();
 
-      await DebugBase.start(
+      final debug = CommonServices.instance.debug;
+      await debug.start(
         appId: kAppId,
         appName: kAppName,
         appVersion: kAppVersion,
@@ -50,8 +52,9 @@ void main() {
       );
 
       L.i('BOOT', '启动 $kAppName v$kAppVersion');
-      if (DebugBase.running) {
-        L.i('NET', '日志通道就绪：${DebugBase.address}（电脑跑 tools/logview.py 就能看到）');
+      L.i('COMMON', '通用模块云盘目录：${CommonServices.instance.config.appCode}');
+      if (debug.running) {
+        L.i('NET', '日志通道就绪：${debug.address}（电脑跑 tools/logview.py 就能看到）');
       } else {
         L.w('BOOT', '日志通道未开启');
       }

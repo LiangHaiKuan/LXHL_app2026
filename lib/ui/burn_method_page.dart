@@ -11,6 +11,7 @@ import '../series/series_profile.dart';
 import 'burn_history_page.dart';
 import 'burn_log_page.dart';
 import 'burn_scan_page.dart';
+import 'common_more_menu.dart';
 
 /// ═══════════════════════════════════════════════════════════════════
 /// 二楼：某个系列的烧录首页。
@@ -81,6 +82,51 @@ class _BurnMethodPageState extends State<BurnMethodPage> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => BurnScanPage(profile: widget.profile, mode: mode),
+      ),
+    );
+  }
+
+  // ── 使用说明（原问号按钮的内容，现在收进右上角「更多」）──────────
+  void _showHelp(BuildContext context) {
+    final spec = widget.profile.spec;
+    final entries = spec.entries
+        .map((e) => e.entryTitle)
+        .join(' / ');
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('使用说明'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _HelpRow('1', '一楼选择本次要烧录的产品系列（当前：${widget.profile.displayName}）。'),
+              _HelpRow('2', '二楼先确认列配置：${spec.snColLabel}、${spec.hexColLabel}，再导入表格（支持 .xlsx / .csv）。'),
+              _HelpRow('3', '本系列可用入口：$entries。点一个入口 → 三楼搜蓝牙 → 连接后进烧录页。'),
+              _HelpRow('4', '表格烧录按行执行：已烧过的码标灰并划掉；续烧会自动落在上次烧完的下一行。'),
+              _HelpRow('5', '「服务与指令」默认上锁：UUID / 指令 / 时序现场不用动，要改先点卡片右上角的锁。'),
+              _HelpRow('6', '自营系列：自动在 SN 前拼固定头发送，成功后补发结束指令并断开回搜索页。'),
+              _HelpRow('7', 'T11 系列：原样发送 F 列整包，回包 111111 判成功 / 000000 判失败；表格烧录成功后断开回搜索页，扫码输入保持连接留原页。'),
+              _HelpRow('8', '烧录记录、烧录日志都在本页右上角「更多」里；记录按系列分开，同一系列 SN / HEX 共享进度。'),
+              const SizedBox(height: 6),
+              Text(
+                '提示：烧录日志记录了每次「发送 / 收到 / 判定 / 用时 / 丢弃回显」，遇到偶发失败直接从「更多 → 烧录日志」复制出来排查。',
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: Theme.of(ctx).colorScheme.outline,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
       ),
     );
   }
@@ -1272,6 +1318,51 @@ class _NumFieldState extends State<_NumField> {
           },
         ),
       ],
+    );
+  }
+}
+
+/// 使用说明里的一条：序号圆点 + 文字。
+class _HelpRow extends StatelessWidget {
+  const _HelpRow(this.no, this.text);
+
+  final String no;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 20,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: cs.primaryContainer,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              no,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: cs.onPrimaryContainer,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 13, height: 1.45),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

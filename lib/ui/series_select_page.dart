@@ -4,16 +4,33 @@ import '../config/app_meta.dart';
 import '../series/series_profile.dart';
 import '../series/series_registry.dart';
 import 'burn_method_page.dart';
+import 'common_more_menu.dart';
+import 'update_prompt.dart';
 
 /// ═══════════════════════════════════════════════════════════════════
 /// 一楼大厅：选系列。
 ///
 /// - 可用的系列（自营 / T11）点进去 = 三种烧录入口；
 /// - 占坑系列照样列出来，点一下弹「暂未开发」，不进烧录流程；
-/// - 选完用 pushReplacement，返回键直接退出 App（不回到半步空转）。
+/// - 选完用 pushReplacement，返回键直接退出 App（不回到半步空转）；
+/// - 右上角「更多」三个点：通用基础模块全部入口（与批量OTA一致）。
 /// ═══════════════════════════════════════════════════════════════════
-class SeriesSelectPage extends StatelessWidget {
+class SeriesSelectPage extends StatefulWidget {
   const SeriesSelectPage({super.key});
+
+  @override
+  State<SeriesSelectPage> createState() => _SeriesSelectPageState();
+}
+
+class _SeriesSelectPageState extends State<SeriesSelectPage> {
+  @override
+  void initState() {
+    super.initState();
+    // 软件更新：App 启动时每天最多自动检查 1 次（检查自己是否有新版本）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) autoCheckUpdateOnStart(context);
+    });
+  }
 
   Future<void> _enter(BuildContext context, SeriesProfile series) async {
     if (!series.available) {
@@ -48,9 +65,17 @@ class SeriesSelectPage extends StatelessWidget {
     final cs = theme.colorScheme;
 
     return Scaffold(
+      appBar: AppBar(
+        title: const Text(kAppName),
+        centerTitle: true,
+        actions: const [
+          // 一级页右上角「更多」三个点：通用基础模块全部入口
+          CommonMoreMenuButton(),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 26, 18, 24),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
