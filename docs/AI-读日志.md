@@ -27,7 +27,7 @@ Python 里也可以 `from lhklog import analyze, capture` 直接调函数。
 ## 一、只有一个固定路径
 
 ```
-E:\project\flutter_hello_demo\tools\logs\latest.log
+E:\project\LXHL_app2026\tools\logs\latest.log
 ```
 
 **同一个仓库里，不管换手机、换电脑、换分支，这个路径都不变
@@ -37,7 +37,7 @@ E:\project\flutter_hello_demo\tools\logs\latest.log
 旁边还有一个：
 
 ```
-E:\project\flutter_hello_demo\tools\logs\latest.meta.json
+E:\project\LXHL_app2026\tools\logs\latest.meta.json
 ```
 
 告诉你这份日志是哪台设备、什么版本、哪次编译、什么时候抓的。
