@@ -43,7 +43,7 @@ C:\Users\123\.workbuddy\tools\lhk-push\push_new_branch.py
 标准流程（以同步到 `蓝牙批量下发指令` 为例）：
 
 ```bash
-cd /e/project/flutter_hello_demo
+cd /e/project/LXHL_app2026
 git worktree add C:/tmp/sync_分支 蓝牙批量下发指令      # 1. 给目标分支开一个工作区
 
 # 2. 把 main 的通用文件复制过去（不要 cp 整个 docs/，会盖掉 项目-*.md）
@@ -60,7 +60,7 @@ C:/Users/123/.workbuddy/binaries/python/versions/3.13.12/python.exe \
   C:/Users/123/.workbuddy/tools/lhk-push/push_api.py C:/tmp/sync_分支 蓝牙批量下发指令
 
 # 5. 收尾：删工作区 + 本地分支指针跟上远端
-cd /e/project/flutter_hello_demo && git worktree remove --force C:/tmp/sync_分支
+cd /e/project/LXHL_app2026 && git worktree remove --force C:/tmp/sync_分支
 git update-ref refs/heads/蓝牙批量下发指令 <上一步返回的提交号>
 ```
 
