@@ -15,7 +15,7 @@ import 'camera_scan_page.dart';
 import 'common_more_menu.dart';
 import 'config_card.dart';
 import 'firmware_card.dart';
-import 'firmware_picker.dart';
+import 'firmware_source_picker.dart';
 import 'queue_progress_page.dart';
 import 'record_table_card.dart';
 
@@ -280,8 +280,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _pickFirmware() async {
-    // 所有系列共用：选 .bin → 回到 App 弹「二次确认」（选错固件会刷坏设备）
-    final picked = await pickFirmwareWithConfirm(context);
+    // 先选来源：本地 .bin（带二次确认）或云端固件库（下载后直接选用）。
+    final picked = await pickFirmware(context, series: widget.series);
     if (picked == null || !mounted) return;
     setState(() {
       _firmware = picked.data;
@@ -289,6 +289,7 @@ class _HomePageState extends State<HomePage> {
       _firmwareSize = picked.size;
     });
     _queue.setFirmware(picked.data);
+    _toast('已选择固件：${picked.name}');
   }
 
   Future<void> _startQueue() async {

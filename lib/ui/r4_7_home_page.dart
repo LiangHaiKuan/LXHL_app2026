@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -15,6 +14,7 @@ import '../util/voice_announcer.dart';
 import 'admin_dialogs.dart';
 import 'common_more_menu.dart';
 import 'firmware_card.dart';
+import 'firmware_source_picker.dart';
 import 'queue_progress_page.dart';
 import 'record_table_card.dart';
 
@@ -88,20 +88,16 @@ class _R4_7HomePageState extends State<R4_7HomePage> {
   // -------------------- 固件 --------------------
 
   Future<void> _pickFirmware() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['bin'],
-      withData: true,
-    );
-    if (result == null || result.files.single.bytes == null) return;
-    // file_picker 的 bytes 可能是带 offset 的 view，做一份连续拷贝保证协议层取数正确
-    final bytes = Uint8List.fromList(result.files.single.bytes!);
+    // 先选来源：本地 .bin（带二次确认）或云端固件库（下载后直接选用）。
+    final picked = await pickFirmware(context, series: widget.series);
+    if (picked == null || !mounted) return;
     setState(() {
-      _firmware = ByteData.sublistView(bytes);
-      _firmwareName = result.files.single.name;
-      _firmwareSize = bytes.length;
+      _firmware = picked.data;
+      _firmwareName = picked.name;
+      _firmwareSize = picked.size;
     });
-    _queue.setFirmware(_firmware!);
+    _queue.setFirmware(picked.data);
+    _toast('已选择固件：${picked.name}');
   }
 
   // -------------------- 扫描 --------------------

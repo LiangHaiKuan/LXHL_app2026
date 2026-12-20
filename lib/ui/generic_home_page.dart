@@ -12,7 +12,7 @@ import '../util/voice_announcer.dart';
 import 'admin_dialogs.dart';
 import 'common_more_menu.dart';
 import 'firmware_card.dart';
-import 'firmware_picker.dart';
+import 'firmware_source_picker.dart';
 import 'generic_config_card.dart';
 import 'queue_progress_page.dart';
 import 'record_table_card.dart';
@@ -85,7 +85,8 @@ class _GenericHomePageState extends State<GenericHomePage> {
   // -------------------- 固件 --------------------
 
   Future<void> _pickFirmware() async {
-    final picked = await pickFirmwareWithConfirm(context);
+    // 先选来源：本地 .bin（带二次确认）或云端固件库（下载后直接选用）。
+    final picked = await pickFirmware(context, series: widget.series);
     if (picked == null || !mounted) return;
     setState(() {
       _firmware = picked.data;
@@ -93,6 +94,7 @@ class _GenericHomePageState extends State<GenericHomePage> {
       _firmwareSize = picked.size;
     });
     _queue.setFirmware(picked.data);
+    _toast('已选择固件：${picked.name}');
   }
 
   // -------------------- 扫描 --------------------
