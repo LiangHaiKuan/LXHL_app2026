@@ -37,6 +37,11 @@ PROGUARD_SRC = os.path.join(ROOT, "ci", "proguard-rules.pro")
 PROGUARD_DST = os.path.join(APP_DIR, "proguard-rules.pro")
 MANIFEST = os.path.join(APP_DIR, "src", "main", "AndroidManifest.xml")
 
+# 通用基础模块（软件更新/反馈等）的原生支撑文件
+FILE_PATHS_SRC = os.path.join(ROOT, "ci", "file_paths.xml")
+FILE_PATHS_DST = os.path.join(APP_DIR, "src", "main", "res", "xml", "file_paths.xml")
+MAIN_ACTIVITY_SRC = os.path.join(ROOT, "ci", "MainActivity.kt")
+
 # 蓝牙权限：Android 12+ 走 SCAN/CONNECT（声明 neverForLocation 就不需要定位），
 # Android 11 及以下仍要 BLUETOOTH + BLUETOOTH_ADMIN + 定位，否则扫不到设备。
 BLE_MANIFEST_BLOCK = """
