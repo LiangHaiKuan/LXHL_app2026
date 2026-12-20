@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../series/product_series.dart';
+import 'common_more_menu.dart';
 import 'generic_home_page.dart';
 import 'home_page.dart';
 import 'r4_7_home_page.dart';
+import 'update_prompt.dart';
 
 /// ═════════════════════════════════════════════════════════════════
 /// 系列选择页（App 打开的第一个界面）。
@@ -14,8 +16,22 @@ import 'r4_7_home_page.dart';
 /// - **选完不能返回重选**：选错系列只能把 App 彻底关掉重新打开
 ///   （页面用 pushReplacement 进入，路由栈里没有返回目标）。
 /// ═════════════════════════════════════════════════════════════════
-class SeriesSelectPage extends StatelessWidget {
+class SeriesSelectPage extends StatefulWidget {
   const SeriesSelectPage({super.key});
+
+  @override
+  State<SeriesSelectPage> createState() => _SeriesSelectPageState();
+}
+
+class _SeriesSelectPageState extends State<SeriesSelectPage> {
+  @override
+  void initState() {
+    super.initState();
+    // 软件更新：App 启动时每天最多自动检查 1 次（检查自己是否有新版本）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) autoCheckUpdateOnStart(context);
+    });
+  }
 
   void _pick(BuildContext context, ProductSeries series) {
     // 每个系列进对应工作页（替换路由，不可返回重选）
@@ -38,6 +54,14 @@ class SeriesSelectPage extends StatelessWidget {
       // 选择页不允许返回（返回 = 退出 App，由系统处理）
       canPop: false,
       child: Scaffold(
+        appBar: AppBar(
+          title: const Text('批量OTA升级工具'),
+          centerTitle: true,
+          actions: const [
+            // 一级页右上角「更多」三个点：通用基础模块全部入口
+            CommonMoreMenuButton(),
+          ],
+        ),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),

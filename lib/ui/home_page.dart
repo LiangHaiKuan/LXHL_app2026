@@ -12,6 +12,7 @@ import '../series/product_series.dart';
 import '../util/voice_announcer.dart';
 import 'admin_dialogs.dart';
 import 'camera_scan_page.dart';
+import 'common_more_menu.dart';
 import 'config_card.dart';
 import 'firmware_card.dart';
 import 'firmware_picker.dart';
@@ -512,11 +513,7 @@ class _HomePageState extends State<HomePage> {
             '${widget.series.displayName}批量OTA升级工具'),
         centerTitle: true,
         actions: [
-          IconButton(
-            tooltip: '使用说明',
-            icon: const Icon(Icons.help_outline),
-            onPressed: () => _showHelp(context),
-          ),
+          CommonMoreMenuButton(onShowHelp: () => _showHelp(context)),
         ],
       ),
       body: ListView(

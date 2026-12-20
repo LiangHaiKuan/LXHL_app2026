@@ -3,23 +3,26 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'debug/debug_base.dart';
+import 'common/common_services.dart';
+import 'common/debug/log_bus.dart';
+import 'core/app_info.dart';
+import 'core/common_binding.dart';
 import 'ui/series_select_page.dart';
 
-/// 调试基座参数（跟 pubspec 保持一致）。
+/// 启动入口。
 ///
-/// `lib/debug/` 是独立模块，不认识本项目的任何东西 —— 名字、版本、分支
-/// 全靠这里传进去。换项目时把 `lib/debug/` 整个文件夹拷走，只改下面几个常量。
-const String kAppId = 'com.xyris.a4_ota_demo';
-const String kAppName = '批量OTA升级工具';
-const String kAppVersion = '1.0.0';
-
+/// 调试模块已收口到 `lib/common/debug/`（通用基础模块 9 号子库）：
+/// 通过 `CommonServices.instance.debug` 启动，App 只传名字/版本/分支等
+/// 启动参数，模块内部不认识本项目的任何业务代码。
 void main() {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      // 通用基础模块先绑定本 App 云盘目录（Batch-OTA），再启动其它逻辑。
+      bindCommonServices();
 
-      await DebugBase.start(
+      final debug = CommonServices.instance.debug;
+      await debug.start(
         appId: kAppId,
         appName: kAppName,
         appVersion: kAppVersion,
@@ -36,8 +39,9 @@ void main() {
       );
 
       L.i('BOOT', '启动 $kAppName v$kAppVersion');
-      if (DebugBase.running) {
-        L.i('NET', '日志通道就绪：${DebugBase.address}（电脑跑 tools/logview.py 就能看到）');
+      L.i('COMMON', '通用模块云盘目录：${CommonServices.instance.config.appCode}');
+      if (debug.running) {
+        L.i('NET', '日志通道就绪：${debug.address}（电脑跑 tools/logview.py 就能看到）');
       } else {
         L.w('BOOT', '日志通道未开启');
       }

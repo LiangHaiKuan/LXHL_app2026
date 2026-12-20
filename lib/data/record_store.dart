@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../ble/ota_runner.dart';
+import '../common/common_services.dart';
 import '../util/a4_log.dart';
 import 'ota_record.dart';
 
@@ -250,6 +251,12 @@ class RecordStore extends ChangeNotifier {
       final f = File('${dir.path}${Platform.pathSeparator}$name');
       await f.writeAsString(csv, flush: true);
       A4LoadLog.info('CSV 已导出: ${f.path}');
+      // 登记到通用基础模块的 CSV 自动上传库：写完立刻上传云端 {app}/CSV/{YYYY-MM}/
+      try {
+        await CommonServices.instance.csvUpload.registerDirectory(dir.path);
+      } catch (e) {
+        A4LoadLog.info('CSV 登记自动上传失败: $e');
+      }
       return f.path;
     } catch (e) {
       A4LoadLog.info('CSV 导出失败: $e');

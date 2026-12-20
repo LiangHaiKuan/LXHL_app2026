@@ -10,6 +10,7 @@ import '../queue/ota_queue_controller.dart';
 import '../series/product_series.dart';
 import '../util/voice_announcer.dart';
 import 'admin_dialogs.dart';
+import 'common_more_menu.dart';
 import 'firmware_card.dart';
 import 'firmware_picker.dart';
 import 'generic_config_card.dart';
@@ -274,11 +275,7 @@ class _GenericHomePageState extends State<GenericHomePage> {
         title: Text('${widget.series.displayName}批量OTA升级工具'),
         centerTitle: true,
         actions: [
-          IconButton(
-            tooltip: '使用说明',
-            icon: const Icon(Icons.help_outline),
-            onPressed: _showHelp,
-          ),
+          CommonMoreMenuButton(onShowHelp: _showHelp),
         ],
       ),
       body: ListView(

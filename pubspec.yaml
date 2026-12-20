@@ -62,6 +62,12 @@ dependencies:
   mobile_scanner: ^7.0.1
   # 扫码提示音（播放 assets/sounds/beep.wav、dup.wav）
   audioplayers: ^6.1.0
+  # 通用基础模块（lib/common/）：坚果云 WebDAV 客户端 / CSV 解析 / 本机流量统计
+  http: ^1.2.2
+  csv: ^6.0.0
+  # 通用基础模块：异常统计问卷二维码 + 用浏览器打开飞书链接
+  qr_flutter: ^4.1.0
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
@@ -89,6 +95,8 @@ flutter:
   assets:
     - assets/sounds/beep.wav
     - assets/sounds/dup.wav
+    # 调试页「更新记录」页展示的工程更新说明
+    - assets/changelog.md
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
