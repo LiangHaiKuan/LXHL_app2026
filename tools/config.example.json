@@ -5,7 +5,7 @@
   "adb_path": "",
 
   "_repo_说明": "GitHub 仓库（owner/name）。装最新包时用。",
-  "repo": "LiangHaiKuan/flutter-hello-demo",
+  "repo": "LiangHaiKuan/LXHL_app2026",
 
   "_android_tools_说明": "装 adb 时装到哪个目录。留空 = E:\\tools",
   "android_tools_dir": "",
