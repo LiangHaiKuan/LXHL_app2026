@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../common/common_services.dart';
 import '../common/csv_upload/csv_format.dart';
 import '../core/device_identity.dart';
+import '../series/product_series.dart';
 
 /// App 层 CSV 导出统一入口（严格区分「云端导出」与「离线导出」）。
 ///
