@@ -90,7 +90,7 @@ class _BurnMethodPageState extends State<BurnMethodPage> {
   void _showHelp(BuildContext context) {
     final spec = widget.profile.spec;
     final entries = spec.entries
-        .map((e) => e.entryTitle)
+        .map((e) => e.shortLabel)
         .join(' / ');
     showDialog<void>(
       context: context,
@@ -255,23 +255,18 @@ class _BurnMethodPageState extends State<BurnMethodPage> {
         backgroundColor: cs.surface,
         surfaceTintColor: Colors.transparent,
         actions: [
-          IconButton(
-            tooltip: '烧录日志（排查偶发失败用）',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const BurnLogPage()),
-              );
-            },
-            icon: const Icon(Icons.receipt_long),
-          ),
-          IconButton(
-            tooltip: '烧录记录',
-            onPressed: () {
+          CommonMoreMenuButton(
+            onShowHelp: () => _showHelp(context),
+            onOpenBurnHistory: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const BurnHistoryPage()),
               );
             },
-            icon: const Icon(Icons.history),
+            onOpenBurnLog: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const BurnLogPage()),
+              );
+            },
           ),
         ],
         bottom: PreferredSize(
