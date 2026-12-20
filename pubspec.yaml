@@ -1,7 +1,7 @@
 name: c3_4g_production_tool
 description: "C3-4G 录音工牌量产测试与指令下发工具"
 publish_to: 'none'
-version: 2.2.0+3
+version: 2.3.0+4
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

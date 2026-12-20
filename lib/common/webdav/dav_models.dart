@@ -40,6 +40,10 @@ class DavEntry {
       'DavEntry(name: $name, dir: $isDirectory, size: $size, path: $path)';
 }
 
+/// 本机流量配额超限（**不是 HTTP 状态**：请求在发出前被本机拦截，
+/// 用作 [DavException.statusCode]，上层按此提示去解锁）。
+const int kDavTrafficQuotaExceededCode = 499;
+
 /// WebDAV 请求异常（带 HTTP 状态码，便于上层区分 401/403/404/429/503）。
 class DavException implements Exception {
   const DavException(this.statusCode, this.message);

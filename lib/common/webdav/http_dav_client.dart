@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../common_config.dart';
+import '../quota/local_traffic_quota.dart';
 import 'dav_client.dart';
 import 'dav_models.dart';
 
@@ -13,15 +14,38 @@ import 'dav_models.dart';
 /// - 认证：`Authorization: Basic base64(邮箱:第三方应用密码)`；
 /// - PROPFIND 的 href 是 UTF-8 百分号编码，解析后 `Uri.decodeComponent`；
 /// - MKCOL 已存在实测返回 201，201/405 都当成功，父缺 409 先建父；
-/// - 下载大文件流式写盘，并核对落盘字节数 == Content-Length。
+/// - 下载大文件流式写盘，并核对落盘字节数 == Content-Length；
+/// - **本机流量配额**：每次请求前检查 [TrafficQuotaService.blockReason]，
+///   超限（上传 100MB / 下载 300MB 每 30 天）且未解锁时抛 `DavException(403, ...)`；
+///   每次请求结束后把实际上传/下载字节记入配额服务。
 class HttpDavClient implements DavClient {
-  HttpDavClient(this.config, {http.Client? client})
-      : _client = client ?? http.Client();
+  HttpDavClient(
+    this.config, {
+    http.Client? client,
+    TrafficQuotaService? quota,
+  })  : _client = client ?? http.Client(),
+        _quota = quota ?? LocalTrafficQuotaService(config);
 
   final CommonConfig config;
   final http.Client _client;
+  final TrafficQuotaService _quota;
 
   static const Duration _timeout = Duration(seconds: 30);
+
+  static const String _propfindBody =
+      '<?xml version="1.0" encoding="utf-8"?>'
+      '<d:propfind xmlns:d="DAV:"><d:prop>'
+      '<d:displayname/><d:getcontentlength/><d:getlastmodified/>'
+      '<d:resourcetype/>'
+      '</d:prop></d:propfind>';
+
+  /// 本机流量超限且未解锁时拦截请求（状态码 [kDavTrafficQuotaExceededCode]）。
+  Future<void> _guardQuota() async {
+    final reason = await _quota.blockReason();
+    if (reason != null) {
+      throw DavException(kDavTrafficQuotaExceededCode, reason);
+    }
+  }
 
   Map<String, String> get _authHeaders {
     if (!config.hasDavCredentials) {
@@ -43,17 +67,17 @@ class HttpDavClient implements DavClient {
 
   @override
   Future<List<DavEntry>> propfind(String path, {int depth = 1}) async {
+    await _guardQuota();
     final request = http.Request('PROPFIND', config.davUri(path))
       ..headers.addAll(_authHeaders)
       ..headers['Depth'] = '$depth'
       ..headers['Content-Type'] = 'application/xml; charset=utf-8'
-      ..body = '<?xml version="1.0" encoding="utf-8"?>'
-          '<d:propfind xmlns:d="DAV:"><d:prop>'
-          '<d:displayname/><d:getcontentlength/><d:getlastmodified/>'
-          '<d:resourcetype/>'
-          '</d:prop></d:propfind>';
+      ..body = _propfindBody;
     final streamed = await _client.send(request).timeout(_timeout);
-    final body = await streamed.stream.bytesToString();
+    final bytes = await streamed.stream.toBytes();
+    final body = utf8.decode(bytes, allowMalformed: true);
+    await _quota.recordUpload(utf8.encode(_propfindBody).length);
+    await _quota.recordDownload(bytes.length);
     if (streamed.statusCode == 404) {
       throw DavException(404, '路径不存在：$path');
     }
@@ -79,10 +103,12 @@ class HttpDavClient implements DavClient {
 
   @override
   Future<List<int>> getBytes(String path) async {
+    await _guardQuota();
     final response =
         await _client.get(config.davUri(path), headers: _authHeaders).timeout(
               _timeout,
             );
+    await _quota.recordDownload(response.bodyBytes.length);
     if (response.statusCode != 200) {
       throw DavException(
         response.statusCode,
@@ -98,6 +124,7 @@ class HttpDavClient implements DavClient {
     String localPath, {
     void Function(int received, int? total)? onProgress,
   }) async {
+    await _guardQuota();
     final request = http.Request('GET', config.davUri(path))
       ..headers.addAll(_authHeaders);
     // 升级包 20~100MB：连接/首包 20 秒，之后读流每 120 秒无数据才算超时
@@ -106,10 +133,11 @@ class HttpDavClient implements DavClient {
         .send(request)
         .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200) {
-      final body = await response.stream.bytesToString();
+      final errorBytes = await response.stream.toBytes();
+      await _quota.recordDownload(errorBytes.length);
       throw DavException(
         response.statusCode,
-        '下载 $path 失败：${_brief(body)}',
+        '下载 $path 失败：${_brief(utf8.decode(errorBytes, allowMalformed: true))}',
       );
     }
     final total = response.contentLength;
@@ -127,6 +155,13 @@ class HttpDavClient implements DavClient {
       await sink.flush();
     } finally {
       await sink.close();
+      if (received > 0) {
+        try {
+          await _quota.recordDownload(received);
+        } catch (_) {
+          // 流量记账失败不覆盖下载本身的异常。
+        }
+      }
     }
     if (total != null && total >= 0 && received != total) {
       throw DavException(
@@ -142,12 +177,16 @@ class HttpDavClient implements DavClient {
     List<int> bytes, {
     String? contentType,
   }) async {
+    await _guardQuota();
     final request = http.Request('PUT', config.davUri(path))
       ..headers.addAll(_authHeaders)
       ..headers['Content-Type'] = contentType ?? 'application/octet-stream'
       ..bodyBytes = bytes;
     final streamed = await _client.send(request).timeout(_timeout);
-    final body = await streamed.stream.bytesToString();
+    final respBytes = await streamed.stream.toBytes();
+    final body = utf8.decode(respBytes, allowMalformed: true);
+    await _quota.recordUpload(bytes.length);
+    await _quota.recordDownload(respBytes.length);
     if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
       throw DavException(
         streamed.statusCode,
@@ -171,10 +210,13 @@ class HttpDavClient implements DavClient {
     var current = '';
     for (final segment in segments) {
       current = current.isEmpty ? segment : '$current/$segment';
+      await _guardQuota();
       final request = http.Request('MKCOL', config.davUri(current))
         ..headers.addAll(_authHeaders);
       final streamed = await _client.send(request).timeout(_timeout);
-      final body = await streamed.stream.bytesToString();
+      final respBytes = await streamed.stream.toBytes();
+      final body = utf8.decode(respBytes, allowMalformed: true);
+      await _quota.recordDownload(respBytes.length);
       final code = streamed.statusCode;
       // 已存在实测返回 201；兼容 200/204/405。
       if (code == 200 || code == 201 || code == 204 || code == 405) {

@@ -4,7 +4,7 @@
 /// 1. 软件更新 `update/`
 /// 2. 问题反馈 `feedback/`
 /// 3. 云 TXT 文本（多 App 共用）`cloud_txt/`
-/// 4. 坚果云流量查询（占位）`quota/`
+/// 4. 本机流量配额（每 30 天 上传 100MB / 下载 300MB，超限需密码）`quota/`
 /// 5. 工厂异常统计表 `anomaly_stats/`
 /// 6. CSV 表格自动上传 `csv_upload/`
 /// 7. 通用配置上传/下载 `config_sync/`
@@ -21,8 +21,7 @@ export 'csv_upload/csv_format.dart';
 export 'csv_upload/csv_upload_models.dart';
 export 'csv_upload/csv_upload_service.dart';
 export 'feedback/feedback_service.dart';
-export 'quota/cloud_quota_service.dart';
-export 'quota/quota_toast.dart';
+export 'quota/local_traffic_quota.dart';
 export 'update/native_apk_installer.dart';
 export 'update/update_models.dart';
 export 'update/update_service.dart';

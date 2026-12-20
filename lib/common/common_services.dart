@@ -4,7 +4,7 @@ import 'common_config.dart';
 import 'config_sync/config_sync_service.dart';
 import 'csv_upload/csv_upload_service.dart';
 import 'feedback/feedback_service.dart';
-import 'quota/cloud_quota_service.dart';
+import 'quota/local_traffic_quota.dart';
 import 'update/update_service.dart';
 import 'webdav/dav_client.dart';
 import 'webdav/http_dav_client.dart';
@@ -21,21 +21,22 @@ class CommonServices {
     required this.update,
     required this.feedback,
     required this.cloudTxt,
-    required this.cloudQuota,
+    required this.trafficQuota,
     required this.anomalyStats,
     required this.csvUpload,
     required this.configSync,
   });
 
   factory CommonServices.fromConfig(CommonConfig config) {
-    final dav = HttpDavClient(config);
+    final quota = LocalTrafficQuotaService(config);
+    final dav = HttpDavClient(config, quota: quota);
     return CommonServices(
       config: config,
       dav: dav,
       update: WebDavUpdateService(dav: dav, config: config),
       feedback: WebDavFeedbackService(dav: dav, config: config),
       cloudTxt: WebDavCloudTxtService(dav: dav),
-      cloudQuota: HttpCloudQuotaService(config: config),
+      trafficQuota: quota,
       anomalyStats: WebDavAnomalyStatsService(dav: dav, config: config),
       csvUpload: WebDavCsvUploadService(dav: dav, config: config),
       configSync: WebDavConfigSyncService(dav: dav, config: config),
@@ -60,7 +61,7 @@ class CommonServices {
   final UpdateService update;
   final FeedbackService feedback;
   final CloudTxtService cloudTxt;
-  final CloudQuotaService cloudQuota;
+  final TrafficQuotaService trafficQuota;
   final AnomalyStatsService anomalyStats;
   final CsvUploadService csvUpload;
   final ConfigSyncService configSync;

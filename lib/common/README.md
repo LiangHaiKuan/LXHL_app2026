@@ -12,7 +12,7 @@ lib/common/
 ├── update/                   # 1. 软件更新库（UpdateService）
 ├── feedback/                 # 2. 问题反馈库（FeedbackService）
 ├── cloud_txt/                # 3. 云 TXT 文本库（CloudTxtService，多 App 共用）
-├── quota/                    # 4. 坚果云流量查询库（CloudQuotaService，接口占位 + 启动浮窗）
+├── quota/                    # 4. 本机流量配额库（TrafficQuotaService：上传100MB/下载300MB每30天，超限需密码解锁）
 ├── anomaly_stats/            # 5. 异常调查统计表库（AnomalyStatsService）
 ├── csv_upload/               # 6. CSV 表格自动上传库（CsvUploadService）
 ├── config_sync/              # 7. 通用配置上传/下载库（ConfigSyncService）
@@ -29,7 +29,7 @@ lib/common/
 | 软件更新 | `UpdateService` | `{app}/update/{app}-vX.Y.Z.zip` | [update/README.md](update/README.md) |
 | 问题反馈 | `FeedbackService` | `{app}/feedback.txt` | [feedback/README.md](feedback/README.md) |
 | 云 TXT 文本 | `CloudTxtService` | `LXHL_app_data/云TXT文本.TXT`（所有 App 共用一份） | [cloud_txt/README.md](cloud_txt/README.md) |
-| 坚果云流量查询（占位） | `CloudQuotaService` | 网页接口 `getUserInfo`（需网页 Cookie，默认未配置） | [quota/README.md](quota/README.md) |
+| 本机流量配额 | `TrafficQuotaService` | 仅本机统计（无云端文件） | [quota/README.md](quota/README.md) |
 | 工厂异常统计表 | `AnomalyStatsService` | `LXHL_anomaly_stats/config.json`（共享只读） | [anomaly_stats/README.md](anomaly_stats/README.md) |
 | CSV 表格自动上传 | `CsvUploadService` | `{app}/CSV/{YYYY-MM}/{文件名}.csv` | [csv_upload/README.md](csv_upload/README.md) |
 | 通用配置上传/下载 | `ConfigSyncService` | `{app}/config/default.json` | [config_sync/README.md](config_sync/README.md) |
@@ -41,10 +41,11 @@ lib/common/
   （进入页面自动拉取 → 编辑 → 推送全量覆盖云端，只有手动按钮，不做自动刷新/轮询）；
   `CommonServices.instance.cloudTxt` 提供 `fetchText` / `pushText`；
   页面「更多 → 通用基础模块 → 云TXT文本」。
-- **坚果云流量浮窗（占位）**：每次打开 App 顶部浮窗 2 秒显示「本月剩余上传/下载流量」；
-  接口 `CommonServices.instance.cloudQuota.fetchMonthlyTraffic()` 已留好（网页 `getUserInfo`
-  的 `freeUpRate`/`freeDownRate`），但该接口只认网页登录 Cookie、不认 WebDAV 应用密码，
-  默认 `jianguoWebCookie` 为空 → 显示 `--（暂未接入）`；打包传 `--dart-define=JIANGUO_WEB_COOKIE=...` 即可启用。
+- **本机流量配额**：坚果云查不到账号真实剩余流量（网页接口只认网页 Cookie，401），
+  改为本机统计本 App 通过 WebDAV 实际收发的字节：每个 App 每 30 天重置一次，
+  上传上限 100 MB、下载上限 300 MB；任一方向超限后所有云盘请求被拦（`DavException(499)`），
+  到「更多 → 本机流量」输入密码（默认 `lhk`）解锁，放行 24 小时；
+  `CommonServices.instance.trafficQuota`（`TrafficQuotaService`），不再弹启动浮窗。
 
 - **CSV 自动上传**：App 层云端导出写完调用 `CommonServices.instance.csvUpload.registerDirectory(path)` 登记目录并立即触发上传；
   默认开启，启动补传、失败 30 秒重试（不再 10 分钟周期轮询）；本地记录表 `common/csv_upload/ledger.csv` 保证不重复不遗漏；

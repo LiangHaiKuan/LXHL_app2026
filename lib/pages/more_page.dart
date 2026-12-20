@@ -6,6 +6,8 @@ import '../common/common_services.dart';
 import '../common/config_sync/config_sync_page.dart';
 import '../common/csv_upload/csv_upload_page.dart';
 import '../common/feedback/feedback_page.dart';
+import '../common/quota/local_traffic_quota.dart';
+import '../common/quota/traffic_quota_page.dart';
 import '../common/update/update_page.dart';
 import '../core/debug_gesture.dart';
 import '../core/platform_config.dart';
@@ -338,6 +340,12 @@ class MorePage extends StatelessWidget {
                   ),
                 ),
               ),
+              const Divider(height: 1),
+              DebugZone(
+                name: '本机流量入口',
+                parent: '更多页面',
+                child: _TrafficQuotaTile(),
+              ),
             ],
           ),
         ),
@@ -377,6 +385,84 @@ class MorePage extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 更多页里的「本机流量」入口：显示当前周期已用上传/下载，点击进详情页
+/// （查看周期、进度条、输入密码解锁）。
+class _TrafficQuotaTile extends StatefulWidget {
+  @override
+  State<_TrafficQuotaTile> createState() => _TrafficQuotaTileState();
+}
+
+class _TrafficQuotaTileState extends State<_TrafficQuotaTile> {
+  TrafficQuotaSnapshot? _snap;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final snap = await CommonServices.instance.trafficQuota.snapshot();
+    if (!mounted) return;
+    setState(() => _snap = snap);
+  }
+
+  String _two(int v) => v.toString().padLeft(2, '0');
+
+  String _subtitle() {
+    final snap = _snap;
+    if (snap == null) return '本机统计：每 30 天上传 100MB / 下载 300MB，超限需密码解锁';
+    final usage = '上传 ${formatTrafficBytes(snap.uploadUsedBytes)}/'
+        '${formatTrafficBytes(snap.uploadLimitBytes)} · '
+        '下载 ${formatTrafficBytes(snap.downloadUsedBytes)}/'
+        '${formatTrafficBytes(snap.downloadLimitBytes)}';
+    if (!snap.isExceeded) return '$usage（正常）';
+    if (snap.blocked) return '$usage（已超限，需密码解锁）';
+    final until = snap.unlockUntil;
+    if (until == null) return '$usage（已超限）';
+    return '$usage（已解锁至 ${_two(until.month)}-${_two(until.day)} '
+        '${_two(until.hour)}:${_two(until.minute)}）';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final snap = _snap;
+    final blocked = snap?.blocked ?? false;
+    final exceeded = snap?.isExceeded ?? false;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        Icons.data_usage_outlined,
+        color: blocked
+            ? const Color(0xFFC62828)
+            : exceeded
+                ? const Color(0xFFEF6C00)
+                : null,
+      ),
+      title: const Text('本机流量'),
+      subtitle: Text(
+        _subtitle(),
+        style: TextStyle(
+          color: blocked
+              ? const Color(0xFFC62828)
+              : exceeded
+                  ? const Color(0xFFEF6C00)
+                  : null,
+        ),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () async {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TrafficQuotaPage(services: CommonServices.instance),
+          ),
+        );
+        _load();
+      },
     );
   }
 }

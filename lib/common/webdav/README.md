@@ -37,8 +37,15 @@ abstract class DavClient {
 }
 ```
 
-默认实现：`HttpDavClient(CommonConfig config)`（`http_dav_client.dart`）。
+默认实现：`HttpDavClient(CommonConfig config, {TrafficQuotaService? quota})`（`http_dav_client.dart`）。
 调用入口：`CommonServices.instance.dav`（业务层通过各功能库间接调用）。
+
+## 本机流量配额（自动记账 + 拦截）
+
+`HttpDavClient` 内置 `TrafficQuotaService`（默认 `LocalTrafficQuotaService(config)`，见 `../quota/`）：
+- 每个请求发出前先 `blockReason()`：已超限且未解锁 → 抛 `DavException(499, 提示)`（常量 `kDavTrafficQuotaExceededCode`，请求不会发出）；
+- 请求完成后按实际正文字节记账：PROPFIND 请求 XML + 响应体、GET/下载响应体（流式按实际接收）、PUT 请求体 + 响应体、MKCOL 响应体；
+- 每个 App 每 30 天重置：上传上限 100 MB、下载上限 300 MB；解锁密码默认 `lhk`，放行 24 小时。
 
 ## 约定
 
