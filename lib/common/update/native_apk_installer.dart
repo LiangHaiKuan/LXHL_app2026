@@ -14,6 +14,11 @@ abstract class ApkInstaller {
 
   /// 调系统安装器；Android 不允许静默安装，用户需在系统弹窗点「安装」。
   Future<void> installApk(String apkPath);
+
+  /// 把已解压的 APK 导出到手机「下载」目录，返回保存位置（如 `Download/xxx.apk`）。
+  ///
+  /// [fileName] 不传时沿用 APK 原文件名。
+  Future<String> exportApk(String apkPath, {String? fileName});
 }
 
 /// Android 原生实现：通道 `common/native_updater`，原生代码在 `ci/MainActivity.kt`
@@ -54,6 +59,26 @@ class MethodChannelApkInstaller implements ApkInstaller {
     } on MissingPluginException {
       throw const CommonModuleException(
         '当前 App 未接入原生安装桥（common/native_updater）',
+      );
+    }
+  }
+
+  @override
+  Future<String> exportApk(String apkPath, {String? fileName}) async {
+    try {
+      final path = await _channel.invokeMethod<String>('exportApk', {
+        'apkPath': apkPath,
+        if (fileName != null && fileName.isNotEmpty) 'fileName': fileName,
+      });
+      if (path == null || path.isEmpty) {
+        throw const CommonModuleException('导出 APK 失败：原生端没有返回保存位置');
+      }
+      return path;
+    } on PlatformException catch (e) {
+      throw CommonModuleException('导出 APK 失败：${e.message ?? e.code}');
+    } on MissingPluginException {
+      throw const CommonModuleException(
+        '当前 App 未接入原生导出桥（common/native_updater）',
       );
     }
   }

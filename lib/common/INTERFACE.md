@@ -2,7 +2,7 @@
 
 > 定位：**冻结库**。所有项目共用同一份实现，正常接入/换项目**只改项目侧配置文件**
 > `lib/core/common_binding.dart` 的 `kCommonAppCode`，不需要改 `lib/common/` 内文件。
-> 8 个子库各自接口与说明见各目录 `README.md`。
+> 9 个子库各自接口与说明见各目录 `README.md`。
 
 ## 1. 每项目唯一配置（换项目只改这里）
 
@@ -34,7 +34,7 @@ bindCommonServices();
 | CSV 上传 | `LXHL_app_data/C3-4G/CSV/{YYYY-MM}/{文件名}.csv` |
 | 通用配置 | `LXHL_app_data/C3-4G/config/default.json` |
 
-## 2. 八个子库（每个都是独立接口 + README）
+## 2. 九个子库（每个都是独立接口 + README）
 
 | # | 文件夹 | 接口 | 文档 |
 |---|---|---|---|
@@ -46,6 +46,7 @@ bindCommonServices();
 | 6 | `csv_upload/` | `CsvUploadService` | [csv_upload/README.md](csv_upload/README.md) |
 | 7 | `config_sync/` | `ConfigSyncService` | [config_sync/README.md](config_sync/README.md) |
 | 8 | `webdav/` | `DavClient` | [webdav/README.md](webdav/README.md) |
+| 9 | `debug/` | `DebugService` | [debug/README.md](debug/README.md) |
 
 ## 3. 服务入口 `CommonServices`
 
@@ -63,6 +64,7 @@ class CommonServices {
   final AnomalyStatsService anomalyStats;
   final CsvUploadService csvUpload;
   final ConfigSyncService configSync;
+  final DebugService debug;
 }
 ```
 
@@ -160,10 +162,48 @@ abstract class TrafficQuotaService {
 
 ### 4.5 既有三库接口（详见各自 README）
 
-- `UpdateService`：`checkSelfUpdate` / `fetchChangelog` / `autoCheckDaily` / `unlockBeta` / `lockBeta` / `discoverOtherApps` / `downloadReleaseZip` / `extractApk` / `installApk`
+- `UpdateService`：`checkSelfUpdate` / `fetchChangelog` / `autoCheckDaily` / `unlockBeta` / `lockBeta` / `discoverOtherApps` / `downloadReleaseZip` / `extractApk` / `installApk` / `exportApk`（解压后可选安装/导出/取消）
 - `FeedbackService`：`fetchFeedback` / `pushFeedback`
 - `AnomalyStatsService`：`fetchConfig` / `loadCachedConfig`
 - `DavClient`：`propfind` / `exists` / `getBytes` / `downloadToFile` / `putBytes` / `putText` / `ensureDir`
+
+### 4.6 调试模块 `DebugService`（`debug/`，原 `lib/debug/` 整体迁入）
+
+```dart
+abstract class DebugService {
+  DebugConfig get config;       // appId/appName/appVersion/buildTag/branch/modeName/端口
+  bool get started;
+  bool get running;
+  String get address;           // 电脑端日志工具可连的 IP:端口
+  Future<void> start({
+    required String appName,
+    String? appId,
+    String appVersion = '0.0.0',
+    String buildTag = '0',
+    String branch = 'local',
+    String modeName = 'debug',
+    String deviceName = '',
+    int logPortBase = 47820,
+    int logPortCount = 11,
+    int beaconPort = 47821,
+    List<String> beaconHosts = const <String>[],
+    bool enabled = true,
+    bool captureCrash = true,
+    bool installClickTracer = false,
+    bool installLocator = false,
+    bool startHeartbeat = false,
+  });
+  Future<void> stop();
+}
+```
+
+- App 层用 `CommonServices.instance.debug`（`CommonConfig` 之外的启动参数由 `start(...)` 传入）；
+  日志统一用 `L.i / L.w / L.e / L.d`（`common/debug/log_bus.dart`）；
+- 页面/工具：`DebugPage` / `LogPage` / `SelfTestPage` / `HelpPage` / `ChangelogPage` 都在 `debug/` 内，
+  页脚和版本信息读 `DebugConfig.current`，不再依赖宿主 `core/env.dart`；
+- 只依赖 Flutter SDK + `dart:*` + `path_provider` + `shared_preferences`；模块内无向上跳出本目录的 import；
+- `UpdatePage` 下载解压 APK 后弹三选一：**安装 APK / 导出 APK / 取消**（导出调原生 `common/native_updater`
+  的 `exportApk`，Android 10+ 写 MediaStore Downloads，旧系统写公共 Downloads，无权限退回应用外部下载目录）。
 
 ## 5. 配置 `CommonConfig`（`common_config.dart`）
 
@@ -179,3 +219,6 @@ abstract class TrafficQuotaService {
 3. `lib/main.dart` 在 `runApp` 前调用 `bindCommonServices()`。
 4. 云端准备：`{app}/update/{app}-vX.Y.Z.zip`、`{app}/config/default.json`；
    反馈/CSV 路径由库自动拼；App 层按需调用 `csvUpload.registerDirectory(...)` 登记 CSV 目录。
+5. 调试模块随 `lib/common/debug/` 自带；`main()` 里 `runApp` 前调用
+   `await CommonServices.instance.debug.start(appName: ..., appId: ..., appVersion: ...)`，
+   菜单按需跳 `DebugPage`；业务日志用 `import 'common/debug/log_bus.dart'` 的 `L`。

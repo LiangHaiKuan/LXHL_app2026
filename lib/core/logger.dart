@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../debug/log_bus.dart';
+import '../common/debug/log_bus.dart';
 
 /// 业务层日志门面（历史 API，保留兼容）。
 ///

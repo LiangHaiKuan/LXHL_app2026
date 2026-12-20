@@ -1,6 +1,6 @@
 # 软件更新库（`lib/common/update/`）
 
-职责：检查本 App 云端新版本、下载升级包 zip、解压 APK、调用系统安装器；内测解锁后可发现其他系列 App。
+职责：检查本 App 云端新版本、下载升级包 zip、解压 APK、调系统安装器 / 导出 APK；内测解锁后可发现其他系列 App。
 
 ## 接口（`UpdateService`）
 
@@ -19,6 +19,7 @@ abstract class UpdateService {
   });
   Future<String> extractApk(String zipPath);
   Future<void> installApk(String apkPath);
+  Future<String> exportApk(String apkPath, {String? fileName}); // 导出到手机「下载」目录，返回保存位置
 }
 ```
 
@@ -42,5 +43,10 @@ abstract class UpdateService {
 ## 页面
 
 - `UpdatePage(services: services)`：显示当前版本、升级包目录、检查更新、**查看更新记录 / 查看更新内容**（云端 `更新记录.txt` 原样整段弹窗展示）、下载进度、内测解锁、其他 App 列表。
+- **下载解压后三选一**（本 App 更新与「其他系列 App」下载共用）：下载 zip 并解压出 APK 后不再直接安装，而是弹窗让用户选
+  **「安装 APK」**（调系统安装器）/ **「导出 APK」**（保存到手机「下载」目录，返回保存位置）/ **「取消」**（不安装也不导出；点弹窗外或返回键也算取消）。
+  导出文件名由升级包名把 `.zip` 换成 `.apk`（如 `C3-4G-v2.4.0.apk`）。
 - App 启动时 `main.dart` 调 `autoCheckDaily()`，发现更新弹窗引导进入本页；有新版本时弹窗内一并原样展示更新记录（404/空/失败显示「暂无更新说明」，不挡更新）。其他系列 App 不展示更新记录。
-- 原生解压/安装桥：`native_apk_installer.dart` → MethodChannel `common/native_updater`（Android 实现见 `ci/MainActivity.kt`）。
+- 原生解压/安装/导出桥：`native_apk_installer.dart` → MethodChannel `common/native_updater`
+  （Android 实现见 `ci/MainActivity.kt`：`extractApk` / `installApk` / `exportApk`；Android 10+ 导出走 MediaStore Downloads 免存储权限，
+  旧系统写公共 Downloads，无权限时退回应用外部下载目录；清单见 `ci/AndroidManifest.xml`）。

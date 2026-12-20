@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../common/common_services.dart';
 import '../core/app_info.dart';
-import '../debug/debug_base.dart';
 
 /// 版本信息弹窗：工程版本、分支、构建号、日志通道地址一次列清楚。
 ///
 /// 「右上角三个点」和「更多」页都调这一个，保证两处显示一致。
 Future<void> showVersionDialog(BuildContext context) {
-  final cfg = DebugBase.config;
+  final debug = CommonServices.instance.debug;
+  final cfg = debug.config;
   final rows = <String, String>{
     '应用': '$kAppName  v$kAppVersion',
     '包名': kAppId,
     '分支': cfg.branch,
     '构建号': cfg.buildTag,
     '构建模式': cfg.modeName,
-    '日志通道': DebugBase.running ? DebugBase.address : '未开启',
+    '日志通道': debug.running ? debug.address : '未开启',
   };
   return showDialog<void>(
     context: context,

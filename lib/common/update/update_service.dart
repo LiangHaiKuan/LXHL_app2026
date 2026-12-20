@@ -54,6 +54,11 @@ abstract class UpdateService {
 
   /// 调系统安装器安装 APK（Android 需用户在系统弹窗点「安装」）。
   Future<void> installApk(String apkPath);
+
+  /// 把已解压的 APK 导出到手机「下载」目录（不安装），返回保存位置。
+  ///
+  /// [fileName] 不传时沿用 APK 原文件名。
+  Future<String> exportApk(String apkPath, {String? fileName});
 }
 
 /// 基于坚果云 WebDAV 的默认实现。
@@ -349,5 +354,10 @@ class WebDavUpdateService implements UpdateService {
   @override
   Future<void> installApk(String apkPath) {
     return installer.installApk(apkPath);
+  }
+
+  @override
+  Future<String> exportApk(String apkPath, {String? fileName}) {
+    return installer.exportApk(apkPath, fileName: fileName);
   }
 }

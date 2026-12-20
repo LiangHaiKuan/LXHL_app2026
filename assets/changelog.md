@@ -1,5 +1,21 @@
 # C3-4G 量产工具 · 更新记录
 
+## 2.4.0（2026-12-20）
+
+### 新增：调试模块整体迁入通用库 `lib/common/debug/`（解耦 + 接口化）
+- 原 `lib/debug/` 整体迁移到 `lib/common/debug/`，调试页、自检页、使用说明页、更新记录页一起收口，随 `lib/common/` 整目录拷走即可复用；
+- 新增对外接口 `DebugService`（默认实现 `LocalDebugService`），装配到 `CommonServices.instance.debug`；`main.dart` 通过接口 `start()` / `running` / `address`，版本弹窗也改走接口；
+- 调试模块不再依赖宿主 `core/env.dart`/`core/app_info.dart`：页脚、自检编译信息、更新记录页统一读 `DebugConfig.current`；更新记录资源路径可配置（默认 `assets/changelog.md`）；
+- 解耦校验：`lib/common/debug/` 内无向上跳出本目录的 import，只依赖 Flutter SDK + `dart:*` + `path_provider`/`shared_preferences`；
+- 文档：`lib/common/debug/README.md`（原复用说明）、`lib/common/README.md`、`lib/common/INTERFACE.md` 更新为 9 个子库。
+
+### 改进：软件更新下载解压后三选一（安装 APK / 导出 APK / 取消）
+- 本 App 更新与其他系列 App 下载共用：下载 zip 并解压出 APK 后不再直接安装，弹窗三选一：
+  **安装 APK**（调系统安装器）/ **导出 APK**（保存到手机「下载」目录，显示保存位置）/ **取消**（不安装不导出）；
+- `UpdateService` / `ApkInstaller` 新增 `exportApk(apkPath, {fileName})`；导出文件名默认由升级包名 `.zip` 换成 `.apk`；
+- 原生 `common/native_updater` 新增 `exportApk`：Android 10+ 用 MediaStore 写入公共 Downloads（免存储权限），旧系统写公共 Downloads，无权限退回应用外部下载目录；`AndroidManifest` 增加 `WRITE_EXTERNAL_STORAGE`（maxSdkVersion 28）；
+- 版本号 +0.1：本次 `2.4.0+5`，zip 名 `C3-4G-v2.4.0.zip` 与包内 `versionName` 一致。
+
 ## 2.3.0（2026-12-20）
 
 ### 新增：本机流量配额（每 30 天上传 100MB / 下载 300MB，超限需密码解锁）

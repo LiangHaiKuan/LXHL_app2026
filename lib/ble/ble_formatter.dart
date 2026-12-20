@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../debug/log_bus.dart';
+import '../common/debug/log_bus.dart';
 
 /// 「蓝牙格式化」的执行结果。
 class BleFormatResult {

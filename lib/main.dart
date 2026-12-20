@@ -4,16 +4,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'common/common_services.dart';
+import 'common/debug/debug_page.dart';
+import 'common/debug/log_bus.dart';
 import 'common/update/update_page.dart';
 import 'core/app_info.dart';
 import 'core/common_binding.dart';
 import 'core/platform_config.dart';
 import 'data/api_client.dart';
 import 'data/record_store.dart';
-import 'debug/debug_base.dart';
 import 'pages/aging_page.dart';
 import 'pages/c3_test_page.dart';
-import 'pages/debug_page.dart';
 import 'pages/more_page.dart';
 import 'pages/ship_page.dart';
 import 'scan_input/scan_input.dart';
@@ -21,11 +21,11 @@ import 'services/csv_auto_export.dart';
 import 'services/csv_export.dart';
 import 'widgets/version_dialog.dart';
 
-/// 调试基座参数（跟 pubspec 保持一致）。
+/// 启动入口。
 ///
-/// `lib/debug/` 是独立模块，不认识本项目的任何东西 —— 名字、版本、分支
-/// 全靠这里传进去。换项目时把 `lib/debug/` 整个文件夹拷走，只改
-/// `core/app_info.dart` 里的几个常量。
+/// 调试模块已收口到 `lib/common/debug/`（通用基础模块 9 号子库）：
+/// 通过 `CommonServices.instance.debug` 启动，App 只传名字/版本/分支等
+/// 启动参数，模块内部不认识本项目的任何业务代码。
 void main() {
   runZonedGuarded(
     () async {
@@ -37,7 +37,8 @@ void main() {
       // CSV 自动导出队列：恢复上次未导出的待导出数据，满 20 条/满 1 小时自动导出。
       await CsvAutoExport.instance.init();
 
-      await DebugBase.start(
+      final debug = CommonServices.instance.debug;
+      await debug.start(
         appId: kAppId,
         appName: kAppName,
         appVersion: kAppVersion,
@@ -56,8 +57,8 @@ void main() {
 
       L.i('BOOT', '启动 $kAppName v$kAppVersion');
       L.i('COMMON', '通用模块云盘目录：${CommonServices.instance.config.appCode}');
-      if (DebugBase.running) {
-        L.i('NET', '日志通道就绪：${DebugBase.address}（电脑端日志工具可直接连）');
+      if (debug.running) {
+        L.i('NET', '日志通道就绪：${debug.address}（电脑端日志工具可直接连）');
       } else {
         L.w('BOOT', '日志通道未开启');
       }

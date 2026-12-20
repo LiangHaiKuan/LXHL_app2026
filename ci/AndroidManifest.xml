@@ -5,8 +5,12 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- 软件更新：下载 zip 解压出 apk 后调系统安装器 -->
+    <!-- 软件更新：下载 zip 解压出 apk 后调系统安装器 / 导出 APK 到下载目录 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 9 及以下导出 APK 到公共 Downloads 目录用；Android 10+ 走 MediaStore 免权限 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- ===== 蓝牙（发货第 7 步的 BLCFG1 格式化必须） ===== -->
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"

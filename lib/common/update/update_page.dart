@@ -8,9 +8,13 @@ import '../webdav/dav_paths.dart';
 import 'update_models.dart';
 import 'update_service.dart';
 
+/// 下载并解压出 APK 后，用户选择的下一步动作。
+enum _AfterDownloadAction { install, export, cancel }
+
 /// 「软件更新」独立页面（入口：更多 -> 通用基础模块 -> 软件更新）。
 ///
-/// - 自己更新：检查 `{app}/update/` 最大版本 → 下载（带进度）→ 解压取 apk → 系统安装器；
+/// - 自己更新：检查 `{app}/update/` 最大版本 → 下载（带进度）→ 解压取 apk →
+///   弹窗三选一：安装 APK / 导出 APK / 取消；
 ///   App 启动时每天自动检查 1 次（见 `main.dart`），本页按钮可随时手动检查。
 /// - 内测版本：默认只更新本 App；输入内测密码（`lxhl`）解锁后才发现/下载其他系列 App。
 class UpdatePage extends StatefulWidget {
@@ -170,8 +174,8 @@ class _UpdatePageState extends State<UpdatePage> {
     });
   }
 
-  /// 下载（带进度）→ 解压出 apk → 调系统安装器。
-  Future<void> _runDownloadInstall(String key, AppRelease release) async {
+  /// 下载（带进度）→ 解压出 apk → 三选一：安装 APK / 导出 APK / 取消。
+  Future<void> _runDownloadFlow(String key, AppRelease release) async {
     if (_busyKey != null) return;
     setState(() {
       _busyKey = key;
@@ -191,20 +195,30 @@ class _UpdatePageState extends State<UpdatePage> {
       );
       if (!mounted) return;
       setState(() {
-        _busyStage = '下载完成，正在解压安装包';
+        _busyStage = '下载完成，正在解压出 APK';
         _progress = null;
       });
       final apkPath = await _update.extractApk(zipPath);
       if (!mounted) return;
-      setState(() => _busyStage = '正在调起系统安装器');
-      await _update.installApk(apkPath);
+      setState(() => _busyStage = 'APK 已就绪，请选择：安装 / 导出 / 取消');
+      final action = await _askAfterDownload(release);
       if (!mounted) return;
-      setState(() {
-        _busyKey = null;
-        _resultKey = key;
-        _resultMessage = '已调起系统安装器：请在系统弹窗点「安装」完成更新';
-        _resultIsError = false;
-      });
+      if (action == _AfterDownloadAction.install) {
+        setState(() => _busyStage = '正在调起系统安装器');
+        await _update.installApk(apkPath);
+        if (!mounted) return;
+        _finish(key, '已调起系统安装器：请在系统弹窗点「安装」完成更新');
+      } else if (action == _AfterDownloadAction.export) {
+        setState(() => _busyStage = '正在导出 APK 到手机「下载」目录');
+        final saved = await _update.exportApk(
+          apkPath,
+          fileName: _apkFileName(release),
+        );
+        if (!mounted) return;
+        _finish(key, 'APK 已导出到：$saved\n可在文件管理的「下载」目录找到');
+      } else {
+        _finish(key, '已取消（APK 未安装、未导出）');
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -214,6 +228,63 @@ class _UpdatePageState extends State<UpdatePage> {
         _resultIsError = true;
       });
     }
+  }
+
+  /// 解压出 APK 后的三选一弹窗；点外部 / 返回键按「取消」处理。
+  Future<_AfterDownloadAction> _askAfterDownload(AppRelease release) async {
+    final name = _apkFileName(release);
+    final choice = await showDialog<_AfterDownloadAction>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('升级包已就绪'),
+        content: Text(
+          '已解压出安装包：$name\n\n请选择下一步：\n'
+          '· 安装 APK：调起系统安装器\n'
+          '· 导出 APK：保存到手机「下载」目录\n'
+          '· 取消：不安装也不导出',
+          style: const TextStyle(fontSize: 13, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.of(ctx).pop(_AfterDownloadAction.cancel),
+            child: const Text('取消'),
+          ),
+          OutlinedButton(
+            onPressed: () =>
+                Navigator.of(ctx).pop(_AfterDownloadAction.export),
+            child: const Text('导出 APK'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(ctx).pop(_AfterDownloadAction.install),
+            child: const Text('安装 APK'),
+          ),
+        ],
+      ),
+    );
+    return choice ?? _AfterDownloadAction.cancel;
+  }
+
+  /// 导出 APK 时使用的文件名：优先把升级包名 `.zip` 换成 `.apk`。
+  String _apkFileName(AppRelease release) {
+    final base = release.fileName;
+    final lower = base.toLowerCase();
+    if (lower.endsWith('.zip')) {
+      return '${base.substring(0, base.length - 4)}.apk';
+    }
+    if (lower.endsWith('.apk')) return base;
+    return '$base.apk';
+  }
+
+  void _finish(String key, String message) {
+    if (!mounted) return;
+    setState(() {
+      _busyKey = null;
+      _resultKey = key;
+      _resultMessage = message;
+      _resultIsError = false;
+    });
   }
 
   Future<void> _unlockBeta() async {
@@ -320,7 +391,8 @@ class _UpdatePageState extends State<UpdatePage> {
         children: [
           const Text(
             'App 启动时每天自动检查一次；也可以点下面按钮手动检查。'
-            '发现新版本后下载并安装，进度会显示在这里。',
+            '发现新版本后下载并解压出 APK，随后可选：安装 APK / 导出 APK / 取消，'
+            '进度会显示在这里。',
             style: TextStyle(fontSize: 12, color: Colors.black54, height: 1.5),
           ),
           const SizedBox(height: 8),
@@ -380,13 +452,13 @@ class _UpdatePageState extends State<UpdatePage> {
               FilledButton.icon(
                 onPressed: _busyKey != null
                     ? null
-                    : () => _runDownloadInstall('self', latest),
+                    : () => _runDownloadFlow('self', latest),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(double.infinity, 48),
                   backgroundColor: const Color(0xFF2E7D32),
                 ),
                 icon: const Icon(Icons.download_for_offline_outlined),
-                label: Text('下载并安装 v${latest.version}'),
+                label: Text('下载升级包 v${latest.version}'),
               ),
             ],
           ],
@@ -564,9 +636,9 @@ class _UpdatePageState extends State<UpdatePage> {
             child: FilledButton.tonalIcon(
               onPressed: _busyKey != null
                   ? null
-                  : () => _runDownloadInstall(key, app.latest),
+                  : () => _runDownloadFlow(key, app.latest),
               icon: const Icon(Icons.download_for_offline_outlined, size: 18),
-              label: Text(busyHere ? '处理中…' : '下载并安装'),
+              label: Text(busyHere ? '处理中…' : '下载升级包'),
             ),
           ),
           _buildActionStatus(key),

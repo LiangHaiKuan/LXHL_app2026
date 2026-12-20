@@ -1,5 +1,6 @@
 package com.lhk.c3_4g_production_tool
 
+import android.content.ContentValues
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -11,7 +12,9 @@ import android.media.MediaFormat
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -65,6 +68,21 @@ class MainActivity : FlutterActivity() {
                             } catch (e: Exception) {
                                 result.error("INSTALL", e.message ?: "调起系统安装器失败", null)
                             }
+                        }
+                    }
+                    "exportApk" -> {
+                        val apkPath = call.argument<String>("apkPath")
+                        val fileName = call.argument<String>("fileName")
+                        if (apkPath == null || apkPath.isBlank()) {
+                            result.error("ARG", "apkPath 不能为空", null)
+                        } else {
+                            Thread {
+                                try {
+                                    result.success(exportApkToDownloads(apkPath, fileName))
+                                } catch (e: Exception) {
+                                    result.error("EXPORT", e.message ?: "导出 APK 失败", null)
+                                }
+                            }.start()
                         }
                     }
                     else -> result.notImplemented()
@@ -288,6 +306,84 @@ class MainActivity : FlutterActivity() {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         startActivity(intent)
+    }
+
+    /**
+     * 把解压出的 APK 导出到手机「下载」目录（不安装）。
+     * Android 10+ 走 MediaStore（不需要存储权限）；旧系统写公共 Downloads，
+     * 没有权限时退回到应用自己的外部下载目录。
+     */
+    private fun exportApkToDownloads(apkPath: String, rawName: String?): String {
+        val src = File(apkPath)
+        if (!src.exists() || src.length() <= 0L) {
+            throw IllegalStateException("APK 文件不存在或为空：$apkPath")
+        }
+        val nameRaw = rawName?.takeIf { it.isNotBlank() } ?: src.name
+        val fileName = sanitizeApkName(nameRaw)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("无法在下载目录创建文件")
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    src.inputStream().use { input -> input.copyTo(out, 64 * 1024) }
+                } ?: throw IllegalStateException("无法写入下载目录")
+                val done = ContentValues().apply {
+                    put(MediaStore.Downloads.IS_PENDING, 0)
+                }
+                resolver.update(uri, done, null, null)
+            } catch (e: Exception) {
+                try {
+                    resolver.delete(uri, null, null)
+                } catch (_: Exception) {
+                }
+                throw e
+            }
+            return "${Environment.DIRECTORY_DOWNLOADS}/$fileName"
+        }
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        return try {
+            writeApkToDir(src, dir, fileName).absolutePath
+        } catch (e: SecurityException) {
+            val fallback = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: throw IllegalStateException("没有可用的下载目录：${e.message}")
+            writeApkToDir(src, fallback, fileName).absolutePath
+        }
+    }
+
+    private fun writeApkToDir(src: File, dir: File, fileName: String): File {
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw IllegalStateException("无法创建目录：${dir.absolutePath}")
+        }
+        val target = File(dir, fileName)
+        src.inputStream().use { input ->
+            target.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
+        }
+        if (!target.exists() || target.length() <= 0L) {
+            throw IllegalStateException("导出 APK 失败：目标文件为空")
+        }
+        return target
+    }
+
+    private fun sanitizeApkName(raw: String): String {
+        val base = raw.substringAfterLast('/').substringAfterLast('\\').trim()
+        var name = if (base.isEmpty()) "upgrade.apk" else base
+        if (!name.lowercase().endsWith(".apk")) name += ".apk"
+        val cleaned = buildString {
+            for (ch in name) {
+                val bad = ch.code < 0x20 || ch.code == 0x7F || ch == '/' || ch == '\\' ||
+                    ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' ||
+                    ch == '>' || ch == '|'
+                append(if (bad) '_' else ch)
+            }
+        }
+        return if (cleaned.lowercase().endsWith(".apk")) cleaned else "$cleaned.apk"
     }
 
     private fun playTone(frequency: Int, durationMs: Int) {

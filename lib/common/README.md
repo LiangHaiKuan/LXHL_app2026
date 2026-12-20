@@ -1,6 +1,6 @@
 # 通用基础模块（`lib/common/`）
 
-多个 App 共用的基础功能库，按功能拆成 **8 个子库文件夹**（每个文件夹都有接口 + README 文档）：
+多个 App 共用的基础功能库，按功能拆成 **9 个子库文件夹**（每个文件夹都有接口 + README 文档）：
 
 ```
 lib/common/
@@ -16,7 +16,8 @@ lib/common/
 ├── anomaly_stats/            # 5. 异常调查统计表库（AnomalyStatsService）
 ├── csv_upload/               # 6. CSV 表格自动上传库（CsvUploadService）
 ├── config_sync/              # 7. 通用配置上传/下载库（ConfigSyncService）
-└── webdav/                   # 8. 坚果云 WebDAV 接口库（DavClient）
+├── webdav/                   # 8. 坚果云 WebDAV 接口库（DavClient）
+└── debug/                    # 9. 调试模块库（DebugService：日志/崩溃/点击/长按定位/调试页）
 ```
 
 > **冻结库约定**：换项目只改 `lib/core/common_binding.dart` 的 `kCommonAppCode`
@@ -34,8 +35,15 @@ lib/common/
 | CSV 表格自动上传 | `CsvUploadService` | `{app}/CSV/{YYYY-MM}/{文件名}.csv` | [csv_upload/README.md](csv_upload/README.md) |
 | 通用配置上传/下载 | `ConfigSyncService` | `{app}/config/default.json` | [config_sync/README.md](config_sync/README.md) |
 | 坚果云接口 | `DavClient` | 相对 `LXHL_app_data/` | [webdav/README.md](webdav/README.md) |
+| 调试模块 | `DebugService` | 仅本机/局域网（无云端文件） | [debug/README.md](debug/README.md) |
 
 ## 新增功能要点
+
+- **调试模块**（原 `lib/debug/` 整体迁入 `lib/common/debug/`，调试页/自检/使用说明/更新记录一起收口）：
+  App 通过 `CommonServices.instance.debug`（`DebugService`）启动 `start()` / 查询 `running/address`，
+  日志用 `L.i/w/e`；模块内不依赖宿主项目 `core/env.dart`，只从 `DebugConfig.current` 读名字/版本/分支；
+  随 `lib/common/` 整目录拷走即可复用到新 App，解耦检查：`lib/common/debug/` 内无向上跳出本目录的 import。
+  子库文档见 [debug/README.md](debug/README.md)。
 
 - **云 TXT 文本**：所有 App 共用 `LXHL_app_data/云TXT文本.TXT` 一份纯文本，用法与问题反馈一致
   （进入页面自动拉取 → 编辑 → 推送全量覆盖云端，只有手动按钮，不做自动刷新/轮询）；
