@@ -7,6 +7,8 @@ import 'common/common_services.dart';
 import 'common/debug/log_bus.dart';
 import 'core/app_info.dart';
 import 'core/common_binding.dart';
+import 'services/csv_auto_export.dart';
+import 'services/csv_export.dart';
 import 'ui/series_select_page.dart';
 
 /// 启动入口。
@@ -20,6 +22,10 @@ void main() {
       WidgetsFlutterBinding.ensureInitialized();
       // 通用基础模块先绑定本 App 云盘目录（Batch-OTA），再启动其它逻辑。
       bindCommonServices();
+      // 统一 CSV 输出目录登记到自动上传库（云端导出写完立刻上传，启动时补传）。
+      await CsvExport.registerOutputDirectory();
+      // CSV 自动导出队列：恢复上次未导出的数据，满 20 条 / 满 1 小时自动导出。
+      await CsvAutoExport.instance.init();
 
       final debug = CommonServices.instance.debug;
       await debug.start(

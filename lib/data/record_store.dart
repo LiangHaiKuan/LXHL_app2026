@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../ble/ota_runner.dart';
-import '../common/common_services.dart';
+import '../services/csv_auto_export.dart';
+import '../services/csv_export.dart';
 import '../util/a4_log.dart';
 import 'ota_record.dart';
 
@@ -62,10 +63,6 @@ class RecordStore extends ChangeNotifier {
   /// 是否已为「本轮」建了表（点开始后，第一台结束才真正建表）。
   bool _pendingRoundCreated = true;
 
-  /// 导出目录（界面展示/分享用）。
-  String _exportDirPath = '';
-  String get exportDirPath => _exportDirPath;
-
   // -------------------- 加载 / 保存 --------------------
 
   Future<Directory> _baseDir() async {
@@ -83,7 +80,6 @@ class RecordStore extends ChangeNotifier {
     if (_cacheFile != null) return _cacheFile!;
     final dir = await _baseDir();
     _cacheFile = File('${dir.path}${Platform.pathSeparator}records.json');
-    _exportDirPath = '${dir.path}${Platform.pathSeparator}export';
     return _cacheFile!;
   }
 
@@ -114,6 +110,9 @@ class RecordStore extends ChangeNotifier {
     }
     _loaded = true;
     notifyListeners();
+    // 以本地 records.json 为准同步 CSV 导出队列：
+    // 已导出过的行保留标记（不重传），旧历史里缺的行补进队列（不漏传）。
+    await _syncCsvQueue();
   }
 
   Future<void> _save() async {
@@ -129,6 +128,67 @@ class RecordStore extends ChangeNotifier {
           const JsonEncoder.withIndent('  ').convert(data), flush: true);
     } catch (e) {
       A4LoadLog.info('保存记录失败: $e');
+    }
+  }
+
+  // -------------------- CSV 导出队列（解耦给 services/csv_auto_export） --------------------
+
+  /// 本系列在 CSV 自动导出队列里的业务类型名（按系列隔离表结构）。
+  String get csvBusinessName => CsvExport.businessName(seriesId);
+
+  /// CSV 表头：系列 / 轮次时间 / 固件文件名 + 本系列表结构各列。
+  ///
+  /// 自动上传与手动导出（此表 / 全部）共用同一列结构。
+  List<dynamic> _csvHeader() => [
+        '系列',
+        '轮次时间',
+        '固件文件名',
+        ...schema.columns.map((c) => c.label),
+      ];
+
+  /// 一条 OTA 记录 → CSV 行（与 [_csvHeader] 对齐）。
+  List<dynamic> _csvRow(OtaRound round, OtaRecord r) => [
+        seriesId,
+        round.createdAt,
+        round.firmwareName,
+        ...schema.columns.map((c) => c.value(r)),
+      ];
+
+  /// 某一轮记录构成的表（第 1 行表头，其后数据行）。
+  List<List<dynamic>> _roundTable(OtaRound round) => [
+        _csvHeader(),
+        for (final r in round.records) _csvRow(round, r),
+      ];
+
+  /// 本系列全部轮次记录构成的表（无记录时返回空表）。
+  List<List<dynamic>> _allTable() {
+    final rows = <List<dynamic>>[];
+    for (final round in _rounds) {
+      for (final r in round.records) {
+        rows.add(_csvRow(round, r));
+      }
+    }
+    if (rows.isEmpty) return const [];
+    return [
+      _csvHeader(),
+      ...rows,
+    ];
+  }
+
+  /// 用 `records.json` 的全部记录重建 CSV 队列中本系列的行。
+  ///
+  /// `CsvAutoExport.replaceTypeRows` 会按整行内容匹配保留「已导出」标记：
+  /// 已上传过的行不会重传，新补进来的历史/新行保持「未导出」等待导出。
+  Future<void> _syncCsvQueue() async {
+    try {
+      final table = _allTable();
+      if (table.isEmpty) {
+        await CsvAutoExport.instance.clearType(csvBusinessName);
+      } else {
+        await CsvAutoExport.instance.replaceTypeRows(csvBusinessName, table);
+      }
+    } catch (e) {
+      A4LoadLog.info('同步 CSV 导出队列失败: $e');
     }
   }
 
@@ -159,11 +219,11 @@ class RecordStore extends ChangeNotifier {
     return _rounds.last;
   }
 
-  /// 单台设备结束：写入一行记录（成功/失败都记）。
+  /// 单台设备结束：写入一行记录（成功/失败都记），并向 CSV 导出队列报到。
   Future<void> addFromResult(String sm, OtaResult result) async {
     final round = _ensureRound();
     final info = result.infoAfter ?? result.infoBefore;
-    round.records.add(OtaRecord(
+    final record = OtaRecord(
       sm: sm,
       success: result.success,
       reason: result.errorMessage ?? '',
@@ -174,10 +234,20 @@ class RecordStore extends ChangeNotifier {
       rawReplyHex: info?.rawReplyHex ?? '',
       infoBefore: result.infoBefore,
       infoAfter: result.infoAfter,
-    ));
+    );
+    round.records.add(record);
     _currentIndex = _rounds.length - 1;
     await _save();
     notifyListeners();
+    // 每条记录到 CSV 导出队列「报到」：满 20 条或满 1 小时自动写 CSV 并上传云端。
+    try {
+      await CsvAutoExport.instance.addRows(
+        csvBusinessName,
+        [_csvHeader(), _csvRow(round, record)],
+      );
+    } catch (e) {
+      A4LoadLog.info('OTA记录登记CSV导出队列失败: $e');
+    }
   }
 
   void selectRound(int index) {
@@ -192,7 +262,7 @@ class RecordStore extends ChangeNotifier {
 
   void nextRound() => selectRound(currentIndex + 1);
 
-  /// 删除当前这张表。
+  /// 删除当前这张表（同步重建 CSV 导出队列，保留其余行的已导出标记）。
   Future<void> deleteCurrentRound() async {
     if (_rounds.isEmpty) return;
     final i = currentIndex;
@@ -201,66 +271,56 @@ class RecordStore extends ChangeNotifier {
       _currentIndex = _rounds.isEmpty ? 0 : _rounds.length - 1;
     }
     await _save();
+    await _syncCsvQueue();
     notifyListeners();
   }
 
-  /// 删除全部表。
+  /// 删除全部表（同步清空 CSV 导出队列中本系列的记录）。
   Future<void> deleteAll() async {
     _rounds.clear();
     _currentIndex = 0;
     _pendingRoundCreated = true;
     await _save();
+    await _syncCsvQueue();
     notifyListeners();
   }
 
-  // -------------------- CSV 导出 --------------------
+  // -------------------- CSV 导出（手动 = 离线导出） --------------------
 
-  /// 导出指定表为 CSV 文件，返回文件路径。
+  /// 手动导出指定轮次为 CSV（写离线目录，返回文件路径；不上传云端）。
   ///
-  /// CSV 第 1 行写「表结构版本号 + 固件文件名」，
-  /// 固件名取自本轮开始时记录的 .bin 文件名。
-  Future<String?> exportRound(int index, {OtaRecordSchema? schema}) async {
+  /// 自动上传不走这里：由 `CsvAutoExport` 按「满 20 条 / 满 1 小时」分批导出。
+  Future<String?> exportRound(int index) async {
     if (_rounds.isEmpty) return null;
     final i = index.clamp(0, _rounds.length - 1);
     final round = _rounds[i];
-    final sch = schema ?? this.schema;
-    final csv = sch.buildCsv(round.records, firmwareName: round.firmwareName);
-    final name = '${seriesId}记录_第${i + 1}轮_${_fileStamp()}.csv';
-    return _writeCsv(name, csv);
-  }
-
-  /// 导出全部表（每张表一个 CSV 文件），返回文件路径列表。
-  Future<List<String>> exportAll({OtaRecordSchema? schema}) async {
-    final paths = <String>[];
-    for (var i = 0; i < _rounds.length; i++) {
-      final p = await exportRound(i, schema: schema);
-      if (p != null) paths.add(p);
-    }
-    return paths;
-  }
-
-  Future<String?> _writeCsv(String name, String csv) async {
     try {
-      final base = await _baseDir();
-      final dir =
-          Directory('${base.path}${Platform.pathSeparator}export');
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
-      _exportDirPath = dir.path;
-      final f = File('${dir.path}${Platform.pathSeparator}$name');
-      await f.writeAsString(csv, flush: true);
-      A4LoadLog.info('CSV 已导出: ${f.path}');
-      // 登记到通用基础模块的 CSV 自动上传库：写完立刻上传云端 {app}/CSV/{YYYY-MM}/
-      try {
-        await CommonServices.instance.csvUpload.registerDirectory(dir.path);
-      } catch (e) {
-        A4LoadLog.info('CSV 登记自动上传失败: $e');
-      }
-      return f.path;
+      final paths = await CsvAutoExport.instance.exportOfflineRows(
+        csvBusinessName,
+        _roundTable(round),
+      );
+      if (paths.isEmpty) return null;
+      A4LoadLog.info('CSV 手动导出此表: ${paths.first}');
+      return paths.first;
     } catch (e) {
       A4LoadLog.info('CSV 导出失败: $e');
       return null;
+    }
+  }
+
+  /// 手动导出本系列全部历史记录为一个 CSV（离线目录；不上传云端、不改已导出标记）。
+  Future<List<String>> exportAll() async {
+    try {
+      await _syncCsvQueue();
+      final paths =
+          await CsvAutoExport.instance.exportOfflineAll(csvBusinessName);
+      if (paths.isNotEmpty) {
+        A4LoadLog.info('CSV 手动导出全部历史记录: ${paths.first}');
+      }
+      return paths;
+    } catch (e) {
+      A4LoadLog.info('CSV 导出全部失败: $e');
+      return const [];
     }
   }
 
@@ -276,12 +336,6 @@ class RecordStore extends ChangeNotifier {
 
   static String _readableTime(DateTime t) => '${t.year}-${_p2(t.month)}-'
       '${_p2(t.day)} ${_p2(t.hour)}:${_p2(t.minute)}';
-
-  static String _fileStamp() {
-    final t = DateTime.now();
-    return '${t.year}${_p2(t.month)}${_p2(t.day)}_'
-        '${_p2(t.hour)}${_p2(t.minute)}${_p2(t.second)}';
-  }
 }
 
 /// 记录存取日志（低频，走阶段日志，产线可见）。

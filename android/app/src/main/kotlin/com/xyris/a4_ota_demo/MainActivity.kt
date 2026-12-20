@@ -20,8 +20,20 @@ class MainActivity : FlutterActivity() {
     // 通用基础模块 · 软件更新：解压 zip 取 apk + 调系统安装器 + 导出 APK
     private val updaterChannelName = "common/native_updater"
 
+    // 本机设备信息（CSV #meta 的 device / phone_model 用，同 C3-4G 设备标识规则）
+    private val deviceChannelName = "batch_ota/native_device"
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, deviceChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getDeviceInfo" -> result.success(
+                        mapOf("model" to (Build.MODEL ?: ""))
+                    )
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, updaterChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
