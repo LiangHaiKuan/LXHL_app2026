@@ -53,7 +53,7 @@ class CommonConfig {
   static const String configSyncPasswordEnv =
       String.fromEnvironment('CONFIG_SYNC_PASSWORD', defaultValue: 'lhk');
 
-  /// 本机云盘流量超限后的解锁密码（输入后放行 30 天，30 天内免输密码）—— 默认 `lhk`。
+  /// 本机云盘流量超限后的解锁密码（输入后放行 24 小时，24 小时内免输密码）—— 默认 `lhk`。
   static const String trafficUnlockPasswordEnv =
       String.fromEnvironment('TRAFFIC_PASSWORD', defaultValue: 'lhk');
 

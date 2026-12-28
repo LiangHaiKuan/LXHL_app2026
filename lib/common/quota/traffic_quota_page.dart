@@ -10,7 +10,7 @@ import 'local_traffic_quota.dart';
 /// 真实剩余流量接口）：
 /// - 每个 30 天周期：上传上限 100 MB、下载上限 300 MB，到期自动重置；
 /// - 任一方向超限后，所有云盘请求被拦截，需在此输入密码解锁，
-///   输入一次密码后放行 30 天（期间不再要求重复输入；到期仍超限则重新拦截）。
+///   输入一次密码后放行 24 小时（24 小时内不再要求重复输入；到期仍超限则重新拦截）。
 class TrafficQuotaPage extends StatefulWidget {
   const TrafficQuotaPage({super.key, required this.services});
 
@@ -235,7 +235,7 @@ class _TrafficQuotaPageState extends State<TrafficQuotaPage> {
                       const Text(
                         '超过上限后，本 App 的所有云端读写（检查更新、更新记录、云TXT、反馈、'
                         '配置同步、CSV 上传、更新包下载等）会被拦下；输入一次解锁密码后放行 '
-                        '30 天（30 天内不用再输密码），到期仍超限需再次解锁；到下一个 30 天周期自动重置。',
+                        '24 小时（24 小时内不用再输密码），到期仍超限需再次解锁；到下一个 30 天周期自动重置。',
                         style: TextStyle(fontSize: 13, height: 1.45),
                       ),
                       const SizedBox(height: 10),
