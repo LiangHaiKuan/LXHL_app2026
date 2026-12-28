@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/config.dart';
 import '../core/logger.dart';
 import '../core/platform_config.dart';
 import '../data/api_client.dart';
@@ -278,9 +279,15 @@ class _PlatformDialogState extends State<_PlatformDialog> {
     final e = widget.existing;
     _name = TextEditingController(text: e?.name ?? '');
     _url = TextEditingController(text: e?.baseUrl ?? '');
-    _user = TextEditingController(text: e?.username ?? 'admin');
-    _pwd = TextEditingController(text: e?.password ?? 'LXHL@20260901');
-    _tenant = TextEditingController(text: e?.tenantId ?? '1');
+    _user = TextEditingController(
+      text: e?.username ?? AppConfig.defaultUsername,
+    );
+    _pwd = TextEditingController(
+      text: e?.password ?? AppConfig.defaultPassword,
+    );
+    _tenant = TextEditingController(
+      text: e?.tenantId ?? AppConfig.defaultTenantId,
+    );
   }
 
   @override

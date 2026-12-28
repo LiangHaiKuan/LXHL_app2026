@@ -121,7 +121,23 @@ class PlatformStore {
           .map((e) => PlatformConfig.fromJson(Map<String, dynamic>.from(e)))
           .where((p) => p.baseUrl.trim().isNotEmpty)
           .toList();
+      // 老安装迁移（2026-12-28）：旧默认账号 admin / LXHL@20260901 通道已关闭，
+      // 本地持久化里仍残留旧凭据的自动换成新默认账号并立即保存；
+      // 用户自己手动改过的账号密码不动。
+      bool migrated = false;
+      for (final p in parsed) {
+        if (p.username == AppConfig.legacyUsername ||
+            p.password == AppConfig.legacyPassword) {
+          p.username = AppConfig.defaultUsername;
+          p.password = AppConfig.defaultPassword;
+          migrated = true;
+        }
+      }
       platforms = parsed.isEmpty ? defaults() : parsed;
+      if (migrated) {
+        await save();
+        AppLogger.instance.info('平台配置：旧默认账号已迁移为新账号');
+      }
       AppLogger.instance.info('平台配置：已加载 ${platforms.length} 个平台');
     } catch (e) {
       AppLogger.instance.error('平台配置加载失败，回退默认：$e');

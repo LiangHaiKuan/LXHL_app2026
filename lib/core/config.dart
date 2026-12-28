@@ -1,7 +1,14 @@
 class AppConfig {
   static const defaultBaseUrl = 'http://39.108.176.89/iot/admin-api';
-  static const defaultUsername = 'admin';
-  static const defaultPassword = 'LXHL@20260901';
+
+  /// 平台登录账号（2026-12-28 起：旧 admin / LXHL@20260901 通道已关闭，改用新账号）。
+  static const defaultUsername = 'lianghaikuan';
+  static const defaultPassword = 'Liang@2026';
+
+  /// 旧默认账号密码，仅用于把老安装本地持久化的旧凭据自动迁移成新账号。
+  static const legacyUsername = 'admin';
+  static const legacyPassword = 'LXHL@20260901';
+
   static const defaultTenantId = '1';
 
   // C3 量产批次默认协议。若后续出现其它协议，可在这里扩展。
