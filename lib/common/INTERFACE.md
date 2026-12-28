@@ -145,7 +145,7 @@ abstract class TrafficQuotaService {
   int get uploadLimitBytes;              // 默认 100 MB
   int get downloadLimitBytes;            // 默认 300 MB
   int get periodDays;                    // 默认 30 天
-  Duration get unlockDuration;           // 默认 24 小时
+  Duration get unlockDuration;           // 默认 30 天（输一次密码 30 天内免输）
   Future<TrafficQuotaSnapshot> snapshot();
   Future<void> recordUpload(int bytes);
   Future<void> recordDownload(int bytes);
@@ -156,7 +156,7 @@ abstract class TrafficQuotaService {
 
 - 本机统计本 App 每次 WebDAV 请求实际收发字节（`HttpDavClient` 自动记账），每 30 天自动重置；
 - 上传超 100 MB 或下载超 300 MB → 请求被拦（`DavException(499, ...)`），
-  在「更多 → 本机流量」输密码解锁后**放行 24 小时**，到期仍超限需再解锁；
+  在「更多 → 本机流量」输密码解锁后**放行 30 天**（30 天内免输密码），到期仍超限需再解锁；
 - 坚果云没有真实剩余流量接口（网页 `getUserInfo` 只认网页 Cookie，401），故不做真实查询，
   启动也不再弹流量浮窗。
 

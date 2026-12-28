@@ -9,7 +9,7 @@ import '../common_config.dart';
 /// - 上传上限默认 100 MB / 周期，下载上限默认 300 MB / 周期；
 /// - 周期默认 30 天，从首次记录起算，到期自动清零重新计数；
 /// - 任一方向超限后，WebDAV 请求会被拦下，需在「更多 → 本机流量」输入密码解锁，
-///   解锁后放行 24 小时（到期仍超限则重新拦截）。
+///   输入一次密码后放行 30 天（期间不再要求重复输入；到期仍超限则重新拦截）。
 class TrafficQuotaSnapshot {
   const TrafficQuotaSnapshot({
     required this.periodStartMs,
@@ -53,7 +53,7 @@ class TrafficQuotaSnapshot {
   bool get downloadExceeded => downloadUsedBytes >= downloadLimitBytes;
   bool get isExceeded => uploadExceeded || downloadExceeded;
 
-  /// 是否处于解锁放行期（24 小时）。
+  /// 是否处于解锁放行期（30 天）。
   bool get unlocked => unlockUntilMs > nowMs;
 
   /// 已超限且未解锁 → 需要输入密码才能继续使用。
@@ -71,7 +71,7 @@ abstract class TrafficQuotaService {
   /// 重置周期天数，默认 30 天。
   int get periodDays;
 
-  /// 密码解锁后的放行时长，默认 24 小时。
+  /// 密码解锁后的放行时长，默认 30 天（输一次密码 30 天内免输）。
   Duration get unlockDuration;
 
   /// 当前周期快照（内存缓存，首次读 SharedPreferences）。
@@ -97,7 +97,7 @@ class LocalTrafficQuotaService implements TrafficQuotaService {
     this.uploadLimitBytes = defaultUploadLimitBytes,
     this.downloadLimitBytes = defaultDownloadLimitBytes,
     this.periodDays = defaultPeriodDays,
-    this.unlockDuration = const Duration(hours: 24),
+    this.unlockDuration = const Duration(days: 30),
   });
 
   /// 100 MB。

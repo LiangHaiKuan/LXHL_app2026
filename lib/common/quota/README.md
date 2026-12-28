@@ -4,7 +4,7 @@
 - 上传上限 **100 MB**、下载上限 **300 MB**；
 - 任一方向超限后，`HttpDavClient` 在请求发出前拦截（抛
   `DavException(499, ...)`，`kDavTrafficQuotaExceededCode`），提示去「更多 → 本机流量」；
-- 输入解锁密码（`CommonConfig.trafficUnlockPassword`，默认 `lhk`）后 **放行 24 小时**；
+- 输入解锁密码（`CommonConfig.trafficUnlockPassword`，默认 `lhk`）后 **放行 30 天**（30 天内免输密码）；
   到期仍超限则重新拦截；
 - 每 30 天自动清零重计（从首次记录算起）；页面「更多 → 本机流量」可看周期/已用/剩余并解锁。
 
@@ -30,7 +30,7 @@ abstract class TrafficQuotaService {
   int get uploadLimitBytes;      // 默认 100 MB
   int get downloadLimitBytes;    // 默认 300 MB
   int get periodDays;            // 默认 30 天
-  Duration get unlockDuration;   // 默认 24 小时
+  Duration get unlockDuration;   // 默认 30 天（输一次密码 30 天内免输）
   Future<TrafficQuotaSnapshot> snapshot();
   Future<void> recordUpload(int bytes);
   Future<void> recordDownload(int bytes);

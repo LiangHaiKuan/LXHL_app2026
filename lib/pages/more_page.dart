@@ -7,6 +7,7 @@ import '../common/config_sync/config_sync_page.dart';
 import '../common/csv_upload/csv_upload_page.dart';
 import '../common/debug/debug_page.dart';
 import '../common/feedback/feedback_page.dart';
+import '../common/passcode_vault.dart';
 import '../common/quota/local_traffic_quota.dart';
 import '../common/quota/traffic_quota_page.dart';
 import '../common/update/update_page.dart';
@@ -35,46 +36,55 @@ class MorePage extends StatelessWidget {
   /// 平台配置变更后回调（重建 ApiClient 并重新登录）。
   final Future<void> Function() onPlatformsChanged;
 
-  /// 工厂异常统计表：进入前必须输入密码 `lxhl`。
+  /// 工厂异常统计表：首次进入需输入密码 `lxhl`；密码通过后 30 天内免输。
   Future<void> _openAnomalyStats(BuildContext context) async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('工厂异常统计表'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          obscureText: true,
-          keyboardType: TextInputType.visiblePassword,
-          decoration: const InputDecoration(
-            labelText: '请输入进入密码',
-            border: OutlineInputBorder(),
-            isDense: true,
+    const scope = 'anomaly_stats';
+    const expected = 'lxhl';
+    final remembered = await PasscodeVault.recall(scope, expected: expected);
+    if (remembered == null) {
+      if (!context.mounted) return;
+      final ctrl = TextEditingController();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('工厂异常统计表'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            obscureText: true,
+            keyboardType: TextInputType.visiblePassword,
+            decoration: const InputDecoration(
+              labelText: '请输入进入密码',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+            onSubmitted: (_) => Navigator.of(ctx).pop(true),
           ),
-          onSubmitted: (_) => Navigator.of(ctx).pop(true),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('进入'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('进入'),
-          ),
-        ],
-      ),
-    );
-    final input = ctrl.text.trim();
-    ctrl.dispose();
-    if (!context.mounted || ok != true) return;
-    if (input != 'lxhl') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('密码错误，无法进入工厂异常统计表')),
       );
-      return;
+      final input = ctrl.text.trim();
+      ctrl.dispose();
+      if (!context.mounted || ok != true) return;
+      if (input != expected) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('密码错误，无法进入工厂异常统计表')),
+        );
+        return;
+      }
+      // 密码正确：记住 30 天，期间再次进入不再弹密码框。
+      await PasscodeVault.remember(scope, input);
     }
+    if (!context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => AnomalyStatsPage(services: CommonServices.instance),

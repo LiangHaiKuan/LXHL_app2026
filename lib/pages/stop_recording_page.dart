@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../data/api_client.dart';
 import '../services/csv_auto_export.dart';
 import '../services/csv_export.dart';
+import '../services/default_batch_table.dart';
 import '../services/sm_file_parser.dart';
 import '../services/stop_recording_runner.dart';
 import '../widgets/section_card.dart';
@@ -13,7 +14,7 @@ import '../widgets/stop_record_table.dart';
 
 /// 「所有设备停止录音」：
 ///
-/// 1. 导入批量 SM 码（Excel .xlsx / CSV，默认 A 列，可改列号）；
+/// 1. 默认自动加载内置批次表格（SM 码默认 B 列，可改列号 / 重新选文件）；
 /// 2. 按 SM 码核对设备台账：不在线跳过、不在录音跳过；
 /// 3. 对「在线且正在录音」的设备批量下发「结束录音」；
 /// 4. 操作记录直接在页面上横向滚动查看，并可导出 CSV。
@@ -29,7 +30,8 @@ class StopRecordingPage extends StatefulWidget {
 }
 
 class _StopRecordingPageState extends State<StopRecordingPage> {
-  final TextEditingController _colCtl = TextEditingController(text: 'A');
+  final TextEditingController _colCtl =
+      TextEditingController(text: DefaultBatchTable.defaultColumn);
 
   List<List<String>> _rows = const [];
   String _fileName = '';
@@ -47,10 +49,45 @@ class _StopRecordingPageState extends State<StopRecordingPage> {
   String? _runError;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadDefaultTable();
+    });
+  }
+
+  @override
   void dispose() {
     _runner?.cancel();
     _colCtl.dispose();
     super.dispose();
+  }
+
+  /// 进入页面自动加载内置默认批次表格（SM 码默认 B 列），无需用户先选文件；
+  /// 用户仍可点「重新选择文件」改选其它表格。
+  Future<void> _loadDefaultTable() async {
+    setState(() => _importing = true);
+    try {
+      final parsed = await DefaultBatchTable.load();
+      if (!mounted) return;
+      setState(() {
+        _fileName = DefaultBatchTable.fileName;
+        _tableNote = parsed.note;
+        _rows = parsed.rows;
+        _fileError = null;
+        _result = null;
+        _entries = [];
+        _progress = null;
+        _runError = null;
+        _colCtl.text = DefaultBatchTable.defaultColumn;
+        _reparse();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _fileError = '默认批次表格加载失败：$e（可点上方按钮手动选择文件）');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
   }
 
   void _toast(String message) {
@@ -252,7 +289,7 @@ class _StopRecordingPageState extends State<StopRecordingPage> {
             controller: _colCtl,
             enabled: !_running,
             decoration: const InputDecoration(
-              labelText: 'SM码所在列（默认 A，可填 B / C 或 2 / 3）',
+              labelText: 'SM码所在列（默认 B，可填 A / C 或 1 / 3）',
               border: OutlineInputBorder(),
               isDense: true,
             ),
@@ -261,9 +298,9 @@ class _StopRecordingPageState extends State<StopRecordingPage> {
           const SizedBox(height: 8),
           Text(
             _fileName.isEmpty
-                ? '默认识别 A 列；SM 码在 B / C 列时改上面的列号即可。支持 .xlsx / .csv（.xls 请先另存为 .xlsx 或 CSV）。'
+                ? '默认识别 B 列；SM 码在 A / C 列时改上面的列号即可。支持 .xlsx / .csv（.xls 请先另存为 .xlsx 或 CSV）。'
                 : (emptyColumn
-                    ? '当前列（${_colCtl.text.trim().isEmpty ? 'A' : _colCtl.text.trim()}）没识别到 SM 码，请检查列号是否正确。'
+                    ? '当前列（${_colCtl.text.trim().isEmpty ? 'B' : _colCtl.text.trim()}）没识别到 SM 码，请检查列号是否正确。'
                     : '已识别 ${_sns.length} 个 SM 码：${_sns.take(4).join('、')}${_sns.length > 4 ? ' …' : ''}（自动跳过空行/表头并去重）'),
             style: TextStyle(
               fontSize: 12,

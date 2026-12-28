@@ -24,6 +24,7 @@ export 'csv_upload/csv_upload_service.dart';
 export 'debug/debug_config.dart';
 export 'debug/debug_service.dart';
 export 'feedback/feedback_service.dart';
+export 'passcode_vault.dart';
 export 'quota/local_traffic_quota.dart';
 export 'update/native_apk_installer.dart';
 export 'update/update_models.dart';

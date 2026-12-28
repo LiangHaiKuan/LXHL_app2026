@@ -52,7 +52,7 @@ lib/common/
 - **本机流量配额**：坚果云查不到账号真实剩余流量（网页接口只认网页 Cookie，401），
   改为本机统计本 App 通过 WebDAV 实际收发的字节：每个 App 每 30 天重置一次，
   上传上限 100 MB、下载上限 300 MB；任一方向超限后所有云盘请求被拦（`DavException(499)`），
-  到「更多 → 本机流量」输入密码（默认 `lhk`）解锁，放行 24 小时；
+  到「更多 → 本机流量」输入密码（默认 `lhk`）解锁，放行 30 天（30 天内免输密码）；
   `CommonServices.instance.trafficQuota`（`TrafficQuotaService`），不再弹启动浮窗。
 
 - **CSV 自动上传**：App 层云端导出写完调用 `CommonServices.instance.csvUpload.registerDirectory(path)` 登记目录并立即触发上传；

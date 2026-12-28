@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../widgets/section_card.dart';
 import '../common_services.dart';
 import '../common_config.dart';
+import '../passcode_vault.dart';
 import '../webdav/dav_models.dart';
 import '../webdav/dav_paths.dart';
 import 'update_models.dart';
@@ -57,6 +58,26 @@ class _UpdatePageState extends State<UpdatePage> {
   String? _resultKey;
   String? _resultMessage;
   bool _resultIsError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreRememberedBeta();
+  }
+
+  /// 30 天内输过一次内测密码则自动解锁，不再要求重复输入。
+  Future<void> _restoreRememberedBeta() async {
+    final pwd =
+        await PasscodeVault.recall('beta', expected: _cfg.betaPassword);
+    if (pwd == null) return;
+    final res = await _update.unlockBeta(pwd);
+    if (!mounted || !res.granted) return;
+    setState(() {
+      _betaMessage = res.message;
+      _betaError = false;
+    });
+    await _discoverOtherApps();
+  }
 
   @override
   void dispose() {
@@ -310,6 +331,8 @@ class _UpdatePageState extends State<UpdatePage> {
       _betaError = !res.granted;
     });
     if (res.granted) {
+      // 内测密码通过：记住 30 天，期间进入本页不再要求输入。
+      await PasscodeVault.remember('beta', pwd);
       _betaCtrl.clear();
       FocusScope.of(context).unfocus();
       await _discoverOtherApps();
@@ -338,6 +361,7 @@ class _UpdatePageState extends State<UpdatePage> {
 
   void _lockBeta() {
     _update.lockBeta();
+    PasscodeVault.forget('beta');
     setState(() {
       _otherApps = null;
       _discoverError = null;

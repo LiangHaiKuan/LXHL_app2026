@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../widgets/section_card.dart';
 import '../common_services.dart';
+import '../passcode_vault.dart';
 import '../webdav/dav_models.dart';
 import 'config_sync_service.dart';
 
@@ -123,8 +124,18 @@ class _ConfigSyncPageState extends State<ConfigSyncPage> {
       });
       return;
     }
-    final pwd = await _askPassword();
-    if (pwd == null || !mounted) return;
+    // 30 天内输过一次正确密码则直接复用，不再弹密码框。
+    final expected = widget.services.config.configSyncPassword.trim();
+    final saved = await PasscodeVault.recall('config_sync', expected: expected);
+    final String pwd;
+    if (saved != null) {
+      pwd = saved;
+    } else {
+      final entered = await _askPassword();
+      if (entered == null || !mounted) return;
+      pwd = entered;
+    }
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _status = '正在上传本地配置到云端…';
@@ -132,6 +143,7 @@ class _ConfigSyncPageState extends State<ConfigSyncPage> {
     });
     try {
       await _svc.pushLocalConfigText(text, password: pwd);
+      await PasscodeVault.remember('config_sync', pwd);
       await _svc.saveLocalConfigText(text);
       if (!mounted) return;
       setState(() {
